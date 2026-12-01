@@ -101,6 +101,21 @@ mvn versions:set -DnewVersion=8.9.5-SNAPSHOT -DgenerateBackupPoms=false
 
 The PR is never merged automatically: merge it once CI is green.
 
+## 8.10 candidate verification pilot (no publication)
+
+The **Verify 8.10 release candidates (no publish)** PR check packages the next numeric
+patch version without creating a Git tag or release. It verifies startup and
+liveness on the OData image by its local image ID after confirming it matches
+the exported Docker archive. For RFC it records the WAR SHA-256, exercises
+packaged Gateway/Protobuf via the WAR's loader, and runs the same standalone
+WAR to check completed startup and liveness.
+
+The Docker archive checksum is local build evidence, not a registry manifest digest.
+The digests identify candidates, not published artifacts.
+Standalone liveness does not verify connectivity to Camunda or SAP and does not
+validate the SAP JCo/Cloud Foundry runtime. This pilot does not change the release
+workflow or replace post-publication verification.
+
 ## Releasing multiple minor lines
 
 When you need to release across several supported branches (e.g. backporting a fix to 8.7, 8.8, and 8.9), run the workflow once per branch.
