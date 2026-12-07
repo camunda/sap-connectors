@@ -58,7 +58,8 @@ jobs:
         run: git push --force origin "HEAD:refs/tags/odata-${{ inputs.final_version }}"
 
       # no need to build anything as all release-related artifacts (except the docker image) are under version control
-      - name: create release
+      - name: Create SNAPSHOT release
+        if: inputs.final_version == 'SNAPSHOT'
         uses: ncipollo/release-action@v1
         with:
           artifacts: "odata-connector/element-templates/*.json,odata-connector/mtad.yaml.example"
@@ -66,13 +67,19 @@ jobs:
           tag: "odata-${{ inputs.final_version }}"
           name: "OData ${{ inputs.final_version }}"
           body: "OData Release ${{ inputs.final_version }}"
-          commit: ${{ inputs.final_version == 'SNAPSHOT' && github.ref || github.sha }}
-          allowUpdates: ${{ inputs.final_version == 'SNAPSHOT' }}
-          removeArtifacts: ${{ inputs.final_version == 'SNAPSHOT' }}
-          immutableCreate: ${{ inputs.final_version != 'SNAPSHOT' }}
-          skipIfReleaseExists: ${{ inputs.final_version != 'SNAPSHOT' }}
-          artifactErrorsFailBuild: ${{ inputs.final_version != 'SNAPSHOT' }}
-          prerelease: ${{ inputs.final_version == 'SNAPSHOT' }}
+          commit: ${{ github.ref }}
+          allowUpdates: 'true'
+          removeArtifacts: 'true'
+          prerelease: 'true'
+
+      - name: Publish the verified numeric release
+        if: inputs.final_version != 'SNAPSHOT'
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/publish-github-release.mjs "odata-$FINAL_VERSION" "OData $FINAL_VERSION" \
+            odata-connector/element-templates/*.json odata-connector/mtad.yaml.example
 
       - name: Verify release tag points to the tested commit
         if: inputs.final_version != 'SNAPSHOT'

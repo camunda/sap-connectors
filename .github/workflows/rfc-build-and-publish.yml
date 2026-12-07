@@ -68,21 +68,29 @@ jobs:
         if: inputs.final_version == 'SNAPSHOT'
         run: git push --force origin "HEAD:refs/tags/rfc-${{ inputs.final_version }}"
 
-      - name: create release
+      - name: Create SNAPSHOT release
+        if: inputs.final_version == 'SNAPSHOT'
         uses: ncipollo/release-action@v1
         with:
-          artifacts: "rfc-connector/target/${{ inputs.final_version == 'SNAPSHOT' && '*.war' || format('rfc-{0}.war', inputs.final_version) }},rfc-connector/element-templates/*.json,rfc-connector/mtad.yaml.example"
+          artifacts: "rfc-connector/target/*.war,rfc-connector/element-templates/*.json,rfc-connector/mtad.yaml.example"
           token: ${{ secrets.GITHUB_TOKEN }}
           tag: "rfc-${{ inputs.final_version }}"
           name: "RFC ${{ inputs.final_version }}"
           body: "RFC Release ${{ inputs.final_version }}"
-          commit: ${{ inputs.final_version == 'SNAPSHOT' && github.ref || github.sha }}
-          allowUpdates: ${{ inputs.final_version == 'SNAPSHOT' }}
-          removeArtifacts: ${{ inputs.final_version == 'SNAPSHOT' }}
-          immutableCreate: ${{ inputs.final_version != 'SNAPSHOT' }}
-          skipIfReleaseExists: ${{ inputs.final_version != 'SNAPSHOT' }}
-          artifactErrorsFailBuild: ${{ inputs.final_version != 'SNAPSHOT' }}
-          prerelease: ${{ inputs.final_version == 'SNAPSHOT' }}
+          commit: ${{ github.ref }}
+          allowUpdates: 'true'
+          removeArtifacts: 'true'
+          prerelease: 'true'
+
+      - name: Publish the verified numeric release
+        if: inputs.final_version != 'SNAPSHOT'
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/publish-github-release.mjs "rfc-$FINAL_VERSION" "RFC $FINAL_VERSION" \
+            "rfc-connector/target/rfc-$FINAL_VERSION.war" \
+            rfc-connector/element-templates/*.json rfc-connector/mtad.yaml.example
 
       - name: Verify the published tag and WAR
         if: inputs.final_version != 'SNAPSHOT'

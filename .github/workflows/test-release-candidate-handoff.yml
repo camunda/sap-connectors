@@ -21,6 +21,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Test draft release recovery without publishing
+        run: node --test scripts/publish-github-release.test.mjs
       - name: Download the verified OData candidate
         uses: actions/download-artifact@v8
         with:

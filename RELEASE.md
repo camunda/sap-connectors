@@ -146,9 +146,11 @@ The patch-version input is just the number (e.g. `4`), not the full string `8.9.
 Use **Re-run failed jobs** on the original run so the publisher reuses the tested
 artifacts. Do not use **Re-run all jobs** or dispatch the workflow again for the same
 version. If the OData tag already exists, the publisher accepts it only if its digest
-matches. The workflow does not overwrite existing numeric GitHub releases; the
-release tag and, for RFC, the WAR checksum must match. If the candidates have expired
-or a published digest or checksum differs, stop and escalate to the release owner.
+matches. A partial GitHub draft is resumed only if it points to the same commit.
+The workflow keeps assets whose SHA-256 matches and fills in missing uploads before
+publishing. It verifies existing published releases without changing them. If the
+candidates have expired, the draft targets a different commit, or an asset checksum
+differs, stop and escalate to the release owner.
 
 **OData tests fail due to missing CAP bookshop image**  
 The reusable test workflow builds the CAP bookshop image as part of CI — this should not happen in the workflow, but if tests fail locally, run:
