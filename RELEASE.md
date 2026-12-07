@@ -115,9 +115,8 @@ then passes the verified OCI archive and WAR to the publishing jobs.
   manifest digest, not the local image ID or the archive checksum.
 - **RFC:** the WAR's packaged Gateway/Protobuf descriptor and gRPC round trip,
   plus completed startup and standalone liveness `UP`. This does not cover
-  SAP JCo, SAP BTP/Cloud Foundry, or live Camunda/SAP connectivity. The
-  [SAP Connectors Handbook](https://github.com/camunda/team-automation-platform/blob/main/runbook/SAP_CONNECTORS_HANDBOOK.md#sap-connectors-release-handbook)
-  documents the separate deployment check.
+  SAP JCo, SAP BTP/Cloud Foundry, or live Camunda/SAP connectivity. Run any
+  deployment checks separately.
 
 ## Releasing multiple minor lines
 
