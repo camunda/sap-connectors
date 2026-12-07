@@ -1,8 +1,6 @@
 name: Verify 8.10 release candidates
 
 on:
-  pull_request:
-    branches: ['release/8.10']
   workflow_call:
     inputs:
       final_version:
@@ -15,6 +13,8 @@ on:
         value: ${{ jobs.verify.outputs.rfc_sha256 }}
       artifact_suffix:
         value: ${{ jobs.verify.outputs.artifact_suffix }}
+      candidate_version:
+        value: ${{ jobs.verify.outputs.candidate_version }}
 
 permissions:
   contents: read
@@ -27,6 +27,7 @@ jobs:
       odata_digest: ${{ steps.odata.outputs.digest }}
       rfc_sha256: ${{ steps.rfc.outputs.sha256 }}
       artifact_suffix: ${{ steps.package.outputs.artifact_suffix }}
+      candidate_version: ${{ steps.package.outputs.candidate_version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,6 +57,7 @@ jobs:
           mvn -B -ntp versions:set -DnewVersion="$version" -DgenerateBackupPoms=false
           mvn -B -ntp -PcheckFormat clean package -DskipTests
           printf 'CANDIDATE_VERSION=%s\nBASE_VERSION=%s\n' "$version" "$base" >> "$GITHUB_ENV"
+          echo "candidate_version=$version" >> "$GITHUB_OUTPUT"
           echo "artifact_suffix=$version-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
       - name: Verify the packaged RFC WAR
@@ -75,33 +77,20 @@ jobs:
         id: odata
         run: bash scripts/test-odata-candidate.sh "$CANDIDATE_VERSION" "$BASE_VERSION" "$RUNNER_TEMP/odata.oci"
 
-      - name: Exercise image promotion and retry in a disposable registry
-        if: github.event_name == 'pull_request'
-        env:
-          EXPECTED_DIGEST: ${{ steps.odata.outputs.digest }}
-        run: |
-          registry="$(docker run -d -p 127.0.0.1::5000 registry:3)"
-          trap 'docker rm -f "$registry" >/dev/null' EXIT
-          address="$(docker port "$registry" 5000/tcp)"
-          curl -fsS --retry 5 --retry-connrefused --max-time 5 "http://$address/v2/" >/dev/null
-          image="$address/odata:$CANDIDATE_VERSION"
-          bash scripts/publish-odata-candidate.sh "$RUNNER_TEMP/odata.oci" "$EXPECTED_DIGEST" "$image"
-          bash scripts/publish-odata-candidate.sh "$RUNNER_TEMP/odata.oci" "$EXPECTED_DIGEST" "$image"
-
       - name: Keep verified OData image for the release job
-        if: inputs.final_version != ''
         uses: actions/upload-artifact@v7
         with:
           name: odata-candidate-${{ steps.package.outputs.artifact_suffix }}
           path: ${{ runner.temp }}/odata.oci
           if-no-files-found: error
           compression-level: 0
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 0 }}
 
       - name: Keep verified RFC WAR for the release job
-        if: inputs.final_version != ''
         uses: actions/upload-artifact@v7
         with:
           name: rfc-candidate-${{ steps.package.outputs.artifact_suffix }}
-          path: rfc-connector/target/rfc-${{ inputs.final_version }}.war
+          path: rfc-connector/target/rfc-${{ steps.package.outputs.candidate_version }}.war
           if-no-files-found: error
           compression-level: 0
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 0 }}

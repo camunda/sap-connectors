@@ -105,7 +105,9 @@ The PR is never merged automatically: merge it once CI is green.
 
 ## What the 8.10 candidate check covers
 
-PRs run the same candidate checks but do not publish or create a release.
+PRs run the same candidate checks and exercise the artifact handoff in Actions.
+They copy the downloaded image only to a disposable registry on the runner and
+do not create a release.
 The manual 8.10 release run builds its own candidates from the selected commit,
 then passes the verified OCI archive and WAR to the publishing jobs.
 
