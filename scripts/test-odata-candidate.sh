@@ -1,51 +1,63 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 1 || ! "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Usage: bash scripts/test-odata-candidate.sh X.Y.Z (after packaging from the repository root)" >&2
+if [[ $# -ne 3 || ! "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Usage: bash scripts/test-odata-candidate.sh VERSION BASE_VERSION ARCHIVE" >&2
   exit 2
 fi
 
-if [[ ! -f "odata-connector/target/odata-$1-with-dependencies.jar" ]]; then
-  echo "FAIL: missing packaged OData JAR for $1" >&2
+version="$1"
+archive="$3"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ ! -f "odata-connector/target/odata-$version-with-dependencies.jar" ]]; then
+  echo "FAIL: missing packaged OData JAR for $version" >&2
   exit 1
 fi
 
-base_version="$(mvn -B -ntp -q help:evaluate -Dexpression=version.camunda -DforceStdout)"
-candidate="sap-odata-candidate-$$:$1"
-archive="$(mktemp)"
+docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+  --build-arg "CAMUNDA_CONNECTORS_VERSION=$2" \
+  --output "type=oci,dest=$archive,oci-mediatypes=false" odata-connector
+manifest="$(skopeo inspect --raw "oci-archive:$archive" | sha256sum)"
+digest="sha256:${manifest%% *}"
+
+probe="$(mktemp -d)"
+image="sap-odata-candidate-$$:$version"
 cleanup() {
-  docker image rm "$candidate" >/dev/null 2>&1 || true
-  rm -f "$archive"
+  docker image rm "$image" >/dev/null 2>&1 || true
+  rm -f "$probe/GuavaRuntimeCheck.class" "$probe/check.jar" "$probe/image.tar" "$probe/loaded.tar"
+  rmdir "$probe"
 }
 trap cleanup EXIT
 
-docker buildx build --platform linux/amd64 --provenance=false \
-  --build-arg "CAMUNDA_CONNECTORS_VERSION=$base_version" \
-  --output "type=docker,dest=$archive" --tag "$candidate" odata-connector
-
-config_path="$(tar -xOf "$archive" manifest.json | jq -er 'select(length == 1) | .[0].Config')"
-config_digest="$(tar -xOf "$archive" "$config_path" | sha256sum)"
-config_digest="sha256:${config_digest%% *}"
-archive_digest="$(sha256sum "$archive")"
-docker load --input "$archive"
-image_id="$(docker image inspect --format '{{.Id}}' "$candidate")"
-# The classic store uses the config digest as the ID; containerd can use the manifest digest instead.
-if [[ "$image_id" != "$config_digest" ]]; then
-  manifest_digest="$(tar -xOf "$archive" index.json |
-    jq -er '.manifests | select(length == 1) | .[0].digest | select(test("^sha256:[0-9a-f]{64}$"))')"
-  manifest="$(tar -xOf "$archive" "blobs/sha256/${manifest_digest#sha256:}")"
-  archive_config="$(jq -er '.config.digest' <<<"$manifest")"
-  if [[ "$image_id" != "$manifest_digest" || "$config_digest" != "$archive_config" ]]; then
-    echo "FAIL: loaded OData image does not match the candidate archive" >&2
+expected_config="$(skopeo inspect --raw "oci-archive:$archive" | jq -er '.config.digest')"
+skopeo copy "oci-archive:$archive" "docker-archive:$probe/image.tar:$image"
+docker load --input "$probe/image.tar"
+image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+if [[ "$image_id" != "$expected_config" ]]; then
+  # The containerd store reports the loaded manifest digest rather than the config digest.
+  docker image save --output "$probe/loaded.tar" "$image_id"
+  config_path="$(tar -xOf "$probe/loaded.tar" manifest.json | jq -er 'select(length == 1) | .[0].Config')"
+  config_hash="$(tar -xOf "$probe/loaded.tar" "$config_path" | sha256sum)"
+  if [[ "sha256:${config_hash%% *}" != "$expected_config" ]]; then
+    echo "FAIL: loaded image config does not match candidate manifest $digest" >&2
     exit 1
   fi
 fi
+DOCKER_DEFAULT_PLATFORM=linux/amd64 bash "$script_dir/test-odata-runtime.sh" "$image_id"
 
-DOCKER_DEFAULT_PLATFORM=linux/amd64 bash scripts/test-odata-runtime.sh "$image_id"
-printf 'OData %s (linux/amd64): tested local image ID %s; Docker archive SHA-256 %s\n' \
-  "$1" "$image_id" "${archive_digest%% *}"
+javac --release 21 -d "$probe" "$script_dir/GuavaRuntimeCheck.java"
+jar --create --file "$probe/check.jar" -C "$probe" GuavaRuntimeCheck.class
+chmod a+r "$probe/check.jar"
+docker run --rm --pull=never --platform linux/amd64 --network none \
+  --mount "type=bind,src=$probe/check.jar,dst=/opt/custom/guava-release-probe.jar,readonly" \
+  -e JAVA_OPTS=-Dloader.main=GuavaRuntimeCheck "$image_id"
+
+printf 'PASS: OData %s startup, liveness and effective Guava for manifest %s\n' "$version" "$digest"
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  echo "digest=$digest" >> "$GITHUB_OUTPUT"
+fi
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  printf 'OData %s (linux/amd64, startup and liveness UP): local image ID %s; Docker archive SHA-256 %s\n' \
-    "$1" "$image_id" "${archive_digest%% *}" >> "$GITHUB_STEP_SUMMARY"
+  # shellcheck disable=SC2016 # Literal Markdown code spans.
+  printf 'OData %s commit `%s`: tested `%s` (linux/amd64, startup, liveness and effective Guava)\n' \
+    "$version" "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
 fi

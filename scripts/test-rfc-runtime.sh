@@ -67,8 +67,9 @@ for (( attempt = 0; attempt < 60; attempt++ )); do
     printf 'PASS: standalone RFC startup and liveness UP; WAR SHA-256: %s\n' "$expected"
     echo "SAP JCo, Cloud Foundry and Camunda/SAP readiness are not covered."
     if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-      printf 'RFC WAR %s: %s (packaged Gateway/Protobuf and standalone liveness UP; no JCo/BTP or broker readiness)\n' \
-        "$(basename "$war")" "$expected" >> "$GITHUB_STEP_SUMMARY"
+      # shellcheck disable=SC2016 # Literal Markdown code spans.
+      printf 'RFC WAR `%s` commit `%s`: tested SHA-256 `%s` (packaged Gateway/Protobuf and standalone liveness UP; no JCo/BTP or broker readiness)\n' \
+        "$(basename "$war")" "$GITHUB_SHA" "$expected" >> "$GITHUB_STEP_SUMMARY"
     fi
     exit 0
   fi

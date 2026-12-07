@@ -7,6 +7,10 @@ on:
      final_version:
        required: true
        type: string
+     candidate_digest:
+       type: string
+     artifact_suffix:
+       type: string
 
 jobs:
   determine-connector-version:
@@ -42,7 +46,7 @@ jobs:
     secrets: inherit
 
   gh_release:
-    needs: [ build-and-test, determine-connector-version ]
+    needs: [ build-and-test, build-and-publish ]
     runs-on: ubuntu-latest
 
     steps:
@@ -62,10 +66,25 @@ jobs:
           tag: "odata-${{ inputs.final_version }}"
           name: "OData ${{ inputs.final_version }}"
           body: "OData Release ${{ inputs.final_version }}"
-          commit: ${{github.ref}}
-          allowUpdates: 'true'
-          removeArtifacts: 'true'
+          commit: ${{ inputs.final_version == 'SNAPSHOT' && github.ref || github.sha }}
+          allowUpdates: ${{ inputs.final_version == 'SNAPSHOT' }}
+          removeArtifacts: ${{ inputs.final_version == 'SNAPSHOT' }}
+          immutableCreate: ${{ inputs.final_version != 'SNAPSHOT' }}
+          skipIfReleaseExists: ${{ inputs.final_version != 'SNAPSHOT' }}
+          artifactErrorsFailBuild: ${{ inputs.final_version != 'SNAPSHOT' }}
           prerelease: ${{ inputs.final_version == 'SNAPSHOT' }}
+
+      - name: Verify release tag points to the tested commit
+        if: inputs.final_version != 'SNAPSHOT'
+        env:
+          RELEASE_TAG: odata-${{ inputs.final_version }}
+        run: |
+          ref="refs/tags/$RELEASE_TAG"
+          actual="$(git ls-remote --exit-code origin "$ref")"
+          if [[ "$actual" != "$GITHUB_SHA"$'\t'"$ref" ]]; then
+            echo "::error::$RELEASE_TAG does not point to tested commit $GITHUB_SHA"
+            exit 1
+          fi
 
   build-and-publish:
     needs: [build-and-test, determine-connector-version]
@@ -91,6 +110,7 @@ jobs:
             secret/data/products/consulting/ci/common DOCKERHUB_PASSWORD;
 
       - name: set up jdk 25
+        if: inputs.final_version == 'SNAPSHOT'
         uses: actions/setup-java@v6
         with:
           java-version: '25'
@@ -98,12 +118,15 @@ jobs:
           cache: maven
 
       - name: Set connector version
+        if: inputs.final_version == 'SNAPSHOT'
         run: |
           mvn versions:set -DnewVersion=${{ inputs.final_version }} -DgenerateBackupPoms=false
       - name: build
+        if: inputs.final_version == 'SNAPSHOT'
         run: mvn -B -PcheckFormat package --file pom.xml -DskipTests # as we've run the tests in the previous job
 
       - name: set up docker buildx
+        if: inputs.final_version == 'SNAPSHOT'
         uses: docker/setup-buildx-action@v4
 
       - name: log in to docker hub
@@ -113,6 +136,7 @@ jobs:
           password: ${{ steps.secrets.outputs.DOCKERHUB_PASSWORD }}
 
       - name: sap-odata-connector - build and push docker image tag ${{ inputs.final_version }}
+        if: inputs.final_version == 'SNAPSHOT'
         uses: docker/build-push-action@v7
         with:
           context: odata-connector
@@ -125,6 +149,27 @@ jobs:
           #            camunda/sap-odata-connector:latest
           platforms: linux/amd64
           provenance: false
+
+      - name: Download the verified OData candidate
+        if: inputs.final_version != 'SNAPSHOT'
+        uses: actions/download-artifact@v8
+        with:
+          name: odata-candidate-${{ inputs.artifact_suffix }}
+          path: ${{ runner.temp }}
+
+      - name: Install Skopeo
+        if: inputs.final_version != 'SNAPSHOT'
+        run: sudo apt-get update && sudo apt-get install -y skopeo
+
+      - name: Publish and verify the tested manifest
+        if: inputs.final_version != 'SNAPSHOT'
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
+          EXPECTED_DIGEST: ${{ inputs.candidate_digest }}
+        run: |
+          export REGISTRY_AUTH_FILE="$HOME/.docker/config.json"
+          bash scripts/publish-odata-candidate.sh "$RUNNER_TEMP/odata.oci" "$EXPECTED_DIGEST" \
+            "docker.io/camunda/sap-odata-connector:$FINAL_VERSION"
 
 #  deploy-to-btp:
 #    needs: build-and-publish

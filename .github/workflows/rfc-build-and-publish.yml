@@ -6,6 +6,10 @@ on:
      final_version:
        required: true
        type: string
+     candidate_sha256:
+       type: string
+     artifact_suffix:
+       type: string
 
 jobs:
   unit-test:
@@ -29,16 +33,35 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: set up jdk 25
+        if: inputs.final_version == 'SNAPSHOT'
         uses: actions/setup-java@v6
         with:
           java-version: '25'
           distribution: 'temurin'
           cache: maven
       - name: Set connector version
+        if: inputs.final_version == 'SNAPSHOT'
         run: |
           mvn versions:set -DnewVersion=${{ inputs.final_version }} -DgenerateBackupPoms=false
       - name: build project
+        if: inputs.final_version == 'SNAPSHOT'
         run: mvn clean package -DskipTests
+
+      - name: Download the verified RFC candidate
+        if: inputs.final_version != 'SNAPSHOT'
+        uses: actions/download-artifact@v8
+        with:
+          name: rfc-candidate-${{ inputs.artifact_suffix }}
+          path: rfc-connector/target
+
+      - name: Check candidate SHA-256 before upload
+        if: inputs.final_version != 'SNAPSHOT'
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
+          EXPECTED_SHA256: ${{ inputs.candidate_sha256 }}
+        run: |
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_SHA256" "rfc-connector/target/rfc-$FINAL_VERSION.war" | sha256sum -c -
 
       # the release action does not move existing tags, so re-point the rolling SNAPSHOT tag to the current commit
       - name: move SNAPSHOT tag
@@ -48,24 +71,48 @@ jobs:
       - name: create release
         uses: ncipollo/release-action@v1
         with:
-          artifacts: "rfc-connector/target/*.war,rfc-connector/element-templates/*.json,rfc-connector/mtad.yaml.example"
+          artifacts: "rfc-connector/target/${{ inputs.final_version == 'SNAPSHOT' && '*.war' || format('rfc-{0}.war', inputs.final_version) }},rfc-connector/element-templates/*.json,rfc-connector/mtad.yaml.example"
           token: ${{ secrets.GITHUB_TOKEN }}
           tag: "rfc-${{ inputs.final_version }}"
           name: "RFC ${{ inputs.final_version }}"
           body: "RFC Release ${{ inputs.final_version }}"
-          commit: ${{github.ref}}
-          allowUpdates: 'true'
-          removeArtifacts: 'true'
+          commit: ${{ inputs.final_version == 'SNAPSHOT' && github.ref || github.sha }}
+          allowUpdates: ${{ inputs.final_version == 'SNAPSHOT' }}
+          removeArtifacts: ${{ inputs.final_version == 'SNAPSHOT' }}
+          immutableCreate: ${{ inputs.final_version != 'SNAPSHOT' }}
+          skipIfReleaseExists: ${{ inputs.final_version != 'SNAPSHOT' }}
+          artifactErrorsFailBuild: ${{ inputs.final_version != 'SNAPSHOT' }}
           prerelease: ${{ inputs.final_version == 'SNAPSHOT' }}
+
+      - name: Verify the published tag and WAR
+        if: inputs.final_version != 'SNAPSHOT'
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
+          EXPECTED_SHA256: ${{ inputs.candidate_sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="refs/tags/rfc-$FINAL_VERSION"
+          actual="$(git ls-remote --exit-code origin "$ref")"
+          if [[ "$actual" != "$GITHUB_SHA"$'\t'"$ref" ]]; then
+            echo "::error::rfc-$FINAL_VERSION does not point to tested commit $GITHUB_SHA"
+            exit 1
+          fi
+          bash scripts/verify-published-rfc.sh "$FINAL_VERSION" "$EXPECTED_SHA256"
 
       # The steps below build and push a minimal `scratch` image containing only the
       # just-released RFC connector WAR, for internal CVE scanning of the sap-connectors
       # repo. This is NOT a supported RFC runtime distribution - see rfc-connector/Dockerfile.scanner.
       - name: Stage RFC scanner image context
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
         run: |
           set -euo pipefail
-          RFC_WAR=$(find rfc-connector/target -maxdepth 1 -name 'rfc-*.war' -print -quit)
-          if [ -z "$RFC_WAR" ]; then
+          if [[ "$FINAL_VERSION" == SNAPSHOT ]]; then
+            RFC_WAR=$(find rfc-connector/target -maxdepth 1 -name 'rfc-*.war' -print -quit)
+          else
+            RFC_WAR="rfc-connector/target/rfc-$FINAL_VERSION.war"
+          fi
+          if [[ ! -f "$RFC_WAR" ]]; then
             echo "ERROR: No WAR file found in rfc-connector/target/" >&2
             exit 1
           fi

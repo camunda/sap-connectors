@@ -64,28 +64,30 @@ The final version is assembled automatically: the workflow reads `MAJOR.MINOR` f
 ```
 validate-branch
     └── build-final-version          (checks PATCH against the pom.xml -SNAPSHOT version and existing tags)
-            ├── odata-release        (tests → GitHub release → Docker push)
-            ├── rfc-release          (tests → build .war → GitHub release)
+        └── verify-candidates        (build and test the numeric image and WAR)
+            ├── odata-release        (tests → promote verified image → GitHub release)
+            ├── rfc-release          (tests → upload verified WAR → download and compare → scanner image)
             └── next-development-version (after both releases: opens the PR to the next -SNAPSHOT version)
 ```
 
-Both connector releases run in parallel after the version is resolved. Only one release per branch runs at a time: a second run waits until the first one has finished.
+Both connector releases run in parallel after candidate verification passes. Only one release per branch runs at a time: a second run waits until the first one has finished.
 
 **OData pipeline:**
 1. Runs build + tests (including CAP bookshop smoke tests).
-2. Creates a GitHub release tagged `odata-X.Y.Z` with element templates and `mtad.yaml.example`.
-3. Builds the Docker image with `mvn versions:set` and pushes `camunda/sap-odata-connector:X.Y.Z` to Docker Hub.
+2. Publishes the verified `linux/amd64` image manifest to `camunda/sap-odata-connector:X.Y.Z` without rebuilding and checks that the tag resolves to the tested digest.
+3. Creates a GitHub release tagged `odata-X.Y.Z` with element templates and `mtad.yaml.example`.
 
 **RFC pipeline:**
 1. Runs unit tests and smoke tests.
-2. Sets the version, builds the `.war`.
-3. Creates a GitHub release tagged `rfc-X.Y.Z` with the `.war`, element templates, and `mtad.yaml.example`.
-4. Stages the released `.war` into a minimal `scratch` image (see `rfc-connector/Dockerfile.scanner`) and pushes it to the internal InfoSec Google Artifact Registry so it can be picked up by CVE scanning. This image is not a supported RFC runtime distribution — see the SAP JCo licensing note in `rfc-connector/README.md`.
+2. Checks the saved WAR's SHA-256 and attaches that exact file to the `rfc-X.Y.Z` GitHub release with the element templates and `mtad.yaml.example`.
+3. Downloads the published WAR by name and checks its SHA-256 against the tested file.
+4. Stages the same WAR into the internal `scratch` image for CVE scanning. This image is not a supported RFC runtime distribution — see the SAP JCo licensing note in `rfc-connector/README.md`.
 
 ### 4. Verify the release
 
 After the workflow succeeds:
 
+- [ ] The Actions run summary records the source commit, smoke results, OData registry manifest digest, and tested and published RFC WAR SHA-256.
 - [ ] GitHub releases exist for `odata-X.Y.Z` and `rfc-X.Y.Z` with the correct artifacts.
 - [ ] `camunda/sap-odata-connector:X.Y.Z` is visible on Docker Hub.
 - [ ] `europe-west1-docker.pkg.dev/team-infosec/camunda/sap-rfc-connector:X.Y.Z` is visible in the internal Artifact Registry.
@@ -101,20 +103,21 @@ mvn versions:set -DnewVersion=8.9.5-SNAPSHOT -DgenerateBackupPoms=false
 
 The PR is never merged automatically: merge it once CI is green.
 
-## 8.10 candidate verification pilot (no publication)
+## What the 8.10 candidate check covers
 
-The **Verify 8.10 release candidates (no publish)** PR check packages the next numeric
-patch version without creating a Git tag or release. It verifies startup and
-liveness on the OData image by its local image ID after confirming it matches
-the exported Docker archive. For RFC it records the WAR SHA-256, exercises
-packaged Gateway/Protobuf via the WAR's loader, and runs the same standalone
-WAR to check completed startup and liveness.
+PRs run the same candidate checks but do not publish or create a release.
+The manual 8.10 release run builds its own candidates from the selected commit,
+then passes the verified OCI archive and WAR to the publishing jobs.
 
-The Docker archive checksum is local build evidence, not a registry manifest digest.
-The digests identify candidates, not published artifacts.
-Standalone liveness does not verify connectivity to Camunda or SAP and does not
-validate the SAP JCo/Cloud Foundry runtime. This pilot does not change the release
-workflow or replace post-publication verification.
+- **OData:** completed startup, liveness `UP`, and fingerprints of the Guava classes
+  selected by the image's launcher. When Guava is updated, review and update the expected
+  fingerprints in `scripts/GuavaRuntimeCheck.java`. The published identity is the registry
+  manifest digest, not the local image ID or the archive checksum.
+- **RFC:** the WAR's packaged Gateway/Protobuf descriptor and gRPC round trip,
+  plus completed startup and standalone liveness `UP`. This does not cover
+  SAP JCo, SAP BTP/Cloud Foundry, or live Camunda/SAP connectivity. The
+  [SAP Connectors Handbook](https://github.com/camunda/team-automation-platform/blob/main/runbook/SAP_CONNECTORS_HANDBOOK.md#sap-connectors-release-handbook)
+  documents the separate deployment check.
 
 ## Releasing multiple minor lines
 
@@ -139,7 +142,12 @@ You triggered the workflow on `main` or a feature branch. Re-run it and select a
 The patch-version input is just the number (e.g. `4`), not the full string `8.9.4`, and it must match the `-SNAPSHOT` version in `pom.xml` (`8.9.4-SNAPSHOT`). If the workflow reports the version as already released, the branch was not advanced after the previous release: merge the PR from step 5 first.
 
 **Release failed partway**  
-Use "Re-run failed jobs" on the failed release run: the jobs that already succeeded are kept and only the failed ones run again, followed by the next development version PR. Don't start a new run for the same version: it is rejected once one of the version's release tags exists.
+Use **Re-run failed jobs** on the original run so the publisher reuses the tested
+artifacts. Do not use **Re-run all jobs** or dispatch the workflow again for the same
+version. If the OData tag already exists, the publisher accepts it only if its digest
+matches. The workflow does not overwrite existing numeric GitHub releases; the
+release tag and, for RFC, the WAR checksum must match. If the candidates have expired
+or a published digest or checksum differs, stop and escalate to the release owner.
 
 **OData tests fail due to missing CAP bookshop image**  
 The reusable test workflow builds the CAP bookshop image as part of CI — this should not happen in the workflow, but if tests fail locally, run:
