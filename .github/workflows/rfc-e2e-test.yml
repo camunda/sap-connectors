@@ -26,13 +26,11 @@ jobs:
           cache: maven
 
       - name: extract release version
-        id: extract_version
-        # this extracts <version> from pom.xml into env.VERSION
-        run: echo "VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" >> "$GITHUB_ENV"
-
-      - name: scope the version into an output
         id: scope_version
-        run: echo "VERSION=${{ env.VERSION }}" >> "$GITHUB_OUTPUT"
+        run: |
+          VERSION=$(mvn -B -N -q help:evaluate -Dexpression=project.version -DforceStdout)
+          test -n "$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
 
   deploy-to-btp:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
@@ -52,6 +50,7 @@ jobs:
     needs: deploy-to-btp
     permissions:
       contents: read
+      id-token: write   # Vault JWT login for NES dependency resolution
     uses: ./.github/workflows/rfc-reusable-e2e-test.yml
     with:
       java-version: '21'

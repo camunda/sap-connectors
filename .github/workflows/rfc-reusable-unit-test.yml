@@ -15,19 +15,30 @@ on:
 
 jobs:
   run-unit-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write   # Vault JWT login
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: set up jdk ${{ inputs.java-version }}
         uses: actions/setup-java@v5
         with:
           java-version: ${{ inputs.java-version }}
           distribution: ${{ inputs.distribution }}
-          cache: maven
+
+      - name: Configure Maven read mirror
+        uses: ./.github/actions/setup-nes-maven
+        with:
+          vault-url: ${{ secrets.VAULT_ADDR }}
+          vault-role: ${{ secrets.VAULT_JWT_ROLE }}
+          vault-path: ${{ secrets.VAULT_JWT_PATH }}
+          vault-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
 
       - name: install the jco library
         run: mvn install:install-file -Dfile=sapjco3.jar -DgroupId=com.sap.conn.jco -DartifactId=com.sap.conn.jco.sapjco3 -Dversion=3.1.10 -Dpackaging=jar
@@ -51,6 +62,8 @@ jobs:
             echo "ERROR: No WAR file found in target/" >&2
             exit 1
           fi
+          sha256sum "$WAR"
+          unzip -Z1 "$WAR" | grep -E '^WEB-INF/lib/(spring-|camunda-client-java-|zeebe-gateway-protocol-)'
           echo "Starting $WAR ..."
 
           java -jar "$WAR" > /tmp/rfc-smoke.log 2>&1 &
@@ -79,4 +92,3 @@ jobs:
           fi
 
           echo "PASS: connector booted to config-error stage (expected without secrets)"
-
