@@ -1,43 +1,49 @@
-name: rfc-build-and-publish
+name: Publish verified 8.8 release candidates
 
 on:
- workflow_call:
-   inputs:
-     final_version:
-       required: true
-       type: string
+  workflow_call:
+    inputs:
+      final_version:
+        required: true
+        type: string
 
 jobs:
-  unit-test:
-    permissions:
-      contents: read
-      id-token: write   # Vault JWT login for NES dependency resolution
-    uses: ./.github/workflows/rfc-reusable-unit-test.yml
-    with:
-      java-version: '21'
-      distribution: 'temurin'
-      maven-options: '-PcheckFormat'
-    secrets: inherit
-
-
+  # Keep the existing workflow path for the scanner's OIDC authentication.
   build-and-gh_release:
-    needs: unit-test
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/8.8'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
-      contents: write   # required by ncipollo/release-action to publish the GitHub release
-      id-token: write   # required for OIDC auth against Google Artifact Registry
-
+      contents: write
+      id-token: write
+    env:
+      FINAL_VERSION: ${{ inputs.final_version }}
     steps:
       - uses: actions/checkout@v5
-
-      - name: set up jdk 21
-        uses: actions/setup-java@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
         with:
           java-version: '21'
-          distribution: 'temurin'
+          distribution: temurin
 
-      - name: Import Secrets
-        id: vault-secrets
+      - name: Configure Maven read mirror
+        uses: ./.github/actions/setup-nes-maven
+        with:
+          vault-url: ${{ secrets.VAULT_ADDR }}
+          vault-role: ${{ secrets.VAULT_JWT_ROLE }}
+          vault-path: ${{ secrets.VAULT_JWT_PATH }}
+          vault-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
+      # Keep both candidates on this runner; do not upload restricted dependencies to Actions artifacts.
+      - name: Verify numeric release candidates
+        id: candidates
+        uses: ./.github/actions/verify-release-candidates
+        with:
+          final-version: ${{ env.FINAL_VERSION }}
+
+      - name: Import Docker Hub credentials
+        id: dockerhub
         uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
         with:
           url: ${{ secrets.VAULT_ADDR }}
@@ -45,79 +51,77 @@ jobs:
           role: ${{ secrets.VAULT_JWT_ROLE }}
           path: ${{ secrets.VAULT_JWT_PATH }}
           jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          exportEnv: false
           secrets: |
-            secret/data/products/connectors/ci/common ARTIFACTORY_USR;
-            secret/data/products/connectors/ci/common ARTIFACTORY_PSW;
+            secret/data/products/consulting/ci/common DOCKERHUB_USER;
+            secret/data/products/consulting/ci/common DOCKERHUB_PASSWORD;
 
-      - name: 'Create settings.xml'
-        uses: s4u/maven-settings-action@v4.0.0
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
         with:
-          githubServer: false
-          servers: |
-            [{
-              "id": "camunda-nexus",
-              "username": "${{ steps.vault-secrets.outputs.ARTIFACTORY_USR }}",
-              "password": "${{ steps.vault-secrets.outputs.ARTIFACTORY_PSW }}"
-            }]
-          mirrors: '[{"url": "https://repository.nexus.camunda.cloud/content/groups/internal/", "id": "camunda-nexus", "mirrorOf": "camunda-nexus,herodevs-nes", "name": "camunda Nexus"}]'
+          username: ${{ steps.dockerhub.outputs.DOCKERHUB_USER }}
+          password: ${{ steps.dockerhub.outputs.DOCKERHUB_PASSWORD }}
 
-      - name: Set connector version
-        run: |
-          mvn versions:set -DnewVersion=${{ inputs.final_version }} -DgenerateBackupPoms=false
-      - name: build project
-        run: mvn clean package -DskipTests
-
-      - name: create release
-        uses: ncipollo/release-action@v1
-        with:
-          artifacts: "rfc-connector/target/*.war,rfc-connector/element-templates/*.json,rfc-connector/mtad.yaml.example"
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: "rfc-${{ inputs.final_version }}"
-          name: "RFC ${{ inputs.final_version }}"
-          body: "RFC Release ${{ inputs.final_version }}"
-          commit: ${{github.ref}}
-          allowUpdates: 'true'
-          removeArtifacts: 'true'
-
-      # The steps below build and push a minimal `scratch` image containing only the
-      # just-released RFC connector WAR, for internal CVE scanning of the sap-connectors
-      # repo. This is NOT a supported RFC runtime distribution - see rfc-connector/Dockerfile.scanner.
-      - name: Stage RFC scanner image context
-        run: |
-          set -euo pipefail
-          RFC_WAR=$(find rfc-connector/target -maxdepth 1 -name 'rfc-*.war' -print -quit)
-          if [ -z "$RFC_WAR" ]; then
-            echo "ERROR: No WAR file found in rfc-connector/target/" >&2
-            exit 1
-          fi
-          mkdir -p /tmp/rfc-scanner-context
-          cp "$RFC_WAR" /tmp/rfc-scanner-context/sap-rfc-connector.war
-          cp rfc-connector/Dockerfile.scanner /tmp/rfc-scanner-context/Dockerfile
-
-      - id: auth
-        name: Authenticate to Google Cloud
+      - name: Authenticate to Google Cloud for the RFC scanner image
+        id: auth
         uses: google-github-actions/auth@v3
         with:
           token_format: access_token
           workload_identity_provider: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
 
-      - name: Login to InfoSec Artifact Registry
+      - name: Log in to InfoSec Artifact Registry
         uses: docker/login-action@v4
         with:
           registry: europe-west1-docker.pkg.dev
           username: oauth2accesstoken
           password: ${{ steps.auth.outputs.access_token }}
 
-      - name: set up docker buildx
-        uses: docker/setup-buildx-action@v4
+      - name: Publish and verify the tested OData manifest
+        env:
+          EXPECTED_DIGEST: ${{ steps.candidates.outputs.odata-digest }}
+        run: |
+          export REGISTRY_AUTH_FILE="$HOME/.docker/config.json"
+          bash scripts/publish-odata-candidate.sh "$RUNNER_TEMP/odata.oci" "$EXPECTED_DIGEST" \
+            "docker.io/camunda/sap-odata-connector:$FINAL_VERSION"
 
-      - name: sap-rfc-connector - build and push scanner image tag ${{ inputs.final_version }}
+      - name: Publish both GitHub releases and verify the published RFC WAR
+        env:
+          EXPECTED_SHA256: ${{ steps.candidates.outputs.rfc-sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          war="rfc-connector/target/rfc-$FINAL_VERSION.war"
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$war" | sha256sum -c -
+          node scripts/publish-github-release.mjs "odata-$FINAL_VERSION" "OData $FINAL_VERSION" \
+            odata-connector/element-templates/*.json odata-connector/mtad.yaml.example
+          node scripts/publish-github-release.mjs "rfc-$FINAL_VERSION" "RFC $FINAL_VERSION" \
+            "$war" rfc-connector/element-templates/*.json rfc-connector/mtad.yaml.example
+          for connector in odata rfc; do
+            ref="refs/tags/$connector-$FINAL_VERSION"
+            actual="$(git ls-remote --exit-code origin "$ref")"
+            if [[ "$actual" != "$GITHUB_SHA"$'\t'"$ref" ]]; then
+              echo "::error::$ref does not point to tested commit $GITHUB_SHA"
+              exit 1
+            fi
+          done
+          bash scripts/verify-published-rfc.sh "$FINAL_VERSION" "$EXPECTED_SHA256"
+
+          # The scanner consumes the same WAR; the scratch image is not a supported runtime.
+          context="$RUNNER_TEMP/rfc-scanner-context"
+          mkdir -p "$context"
+          cp "$war" "$context/sap-rfc-connector.war"
+          cp rfc-connector/Dockerfile.scanner "$context/Dockerfile"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$context/sap-rfc-connector.war" | sha256sum -c -
+
+      - name: Push RFC scanner image
         uses: docker/build-push-action@v7
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
         with:
-          context: /tmp/rfc-scanner-context
+          context: ${{ runner.temp }}/rfc-scanner-context
           push: true
-          tags: |
-            europe-west1-docker.pkg.dev/team-infosec/camunda/sap-rfc-connector:${{ inputs.final_version }}
+          tags: europe-west1-docker.pkg.dev/team-infosec/camunda/sap-rfc-connector:${{ env.FINAL_VERSION }}
           platforms: linux/amd64
           provenance: false

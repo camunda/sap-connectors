@@ -140,10 +140,11 @@ Key dependencies include:
 ## GitHub Workflows
 
 ### Main Release Workflow
-- `build-and-publish.yml` - Orchestrates releases for all connectors via workflow_dispatch
+- `build-and-publish.yml` - Orchestrates both connector releases via workflow_dispatch
+- `rfc-build-and-publish.yml` - Keeps both verified candidates on the same runner through publication
+- `test-release-candidates.yml` - Verifies candidates on pull requests without external publication
 
 ### RFC Connector Workflows
-- `rfc-build-and-publish.yml` - RFC connector specific build/publish (called by main workflow)
 - `rfc-e2e-test.yml` - RFC end-to-end tests
 - `rfc-reusable-deploy.yml` - Reusable RFC deployment workflow
 - `rfc-reusable-e2e-test.yml` - Reusable RFC E2E test workflow
@@ -151,7 +152,6 @@ Key dependencies include:
 - `rfc-reusable-undeploy.yml` - Reusable RFC undeployment workflow
 
 ### OData Connector Workflows
-- `odata-build-and-publish.yml` - OData connector build/publish (called by main workflow)
 - `odata-reusable-build-and-test.yml` - Reusable OData build/test
 - `odata-reusable-deploy.yml` - Reusable OData deployment
 
@@ -201,7 +201,7 @@ Key dependencies include:
 
 ### Release Failed Partway
 - **Issue**: A run of `build-and-publish.yml` failed after part of the release was already published
-- **Solution**: Use "Re-run failed jobs" on the failed run: the jobs that already succeeded are kept, only the failed ones run again (followed by the next version PR). A new run for the same version is rejected once one of its release tags exists.
+- **Solution**: Follow [Releasing 8.8](../README.md#releasing-88). The publisher's local candidates do not survive a failed job. Compare existing artifacts against the recorded identities before retrying; do not overwrite conflicting artifacts.
 
 ## Testing Guidelines
 

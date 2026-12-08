@@ -8,6 +8,16 @@ permissions:
   contents: read
 
 jobs:
+  test-release-publisher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Test draft release recovery without publishing
+        run: node --test scripts/publish-github-release.test.mjs
+
   verify:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -32,29 +42,19 @@ jobs:
           vault-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
 
-      - name: Build numeric-version candidates
+      - name: Verify numeric release candidates
+        id: candidates
+        uses: ./.github/actions/verify-release-candidates
+
+      - name: Exercise image promotion and retry in a disposable registry
+        env:
+          VERSION: ${{ steps.candidates.outputs.version }}
+          EXPECTED_DIGEST: ${{ steps.candidates.outputs.odata-digest }}
         run: |
-          snapshot="$(mvn -B -N -ntp -q help:evaluate -Dexpression=project.version -DforceStdout)"
-          if [[ ! "$snapshot" =~ ^8\.8\.[0-9]+-SNAPSHOT$ ]]; then
-            echo "Expected an 8.8 patch snapshot, got '$snapshot'" >&2
-            exit 1
-          fi
-          version="${snapshot%-SNAPSHOT}"
-          base="$(mvn -B -N -ntp -q help:evaluate -Dexpression=version.camunda -DforceStdout)"
-          mvn -B -N -ntp versions:set -DnewVersion="$version" -DgenerateBackupPoms=false
-          mvn -B -ntp -PcheckFormat clean package -DskipTests
-          printf 'CANDIDATE_VERSION=%s\nBASE_VERSION=%s\n' "$version" "$base" >> "$GITHUB_ENV"
-
-      - name: Verify the packaged RFC WAR on the runner
-        run: |
-          war="rfc-connector/target/rfc-$CANDIDATE_VERSION.war"
-          expected="$(sha256sum "$war")"
-          bash scripts/test-rfc-runtime.sh "$war" "${expected%% *}"
-
-      - name: Install Skopeo
-        run: sudo apt-get update && sudo apt-get install -y skopeo
-
-      - uses: docker/setup-buildx-action@v4
-
-      - name: Verify the exact locally built OData image
-        run: bash scripts/test-odata-candidate.sh "$CANDIDATE_VERSION" "$BASE_VERSION" "$RUNNER_TEMP/odata.oci"
+          registry="$(docker run -d -p 127.0.0.1::5000 registry:3)"
+          trap 'docker rm -f "$registry" >/dev/null' EXIT
+          address="$(docker port "$registry" 5000/tcp)"
+          curl -fsS --retry 5 --retry-connrefused --max-time 5 "http://$address/v2/" >/dev/null
+          image="$address/odata:$VERSION"
+          bash scripts/publish-odata-candidate.sh "$RUNNER_TEMP/odata.oci" "$EXPECTED_DIGEST" "$image"
+          bash scripts/publish-odata-candidate.sh "$RUNNER_TEMP/odata.oci" "$EXPECTED_DIGEST" "$image"
