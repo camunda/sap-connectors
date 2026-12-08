@@ -28,7 +28,10 @@ jobs:
 
       - name: Set connectors repo version in output
         id: connectors_repo_version
-        run: echo "CAMUNDA_VERSION=$(mvn help:evaluate -Dexpression=version.camunda -q -DforceStdout)" >> "$GITHUB_OUTPUT"
+        run: |
+          CAMUNDA_VERSION=$(mvn -B -N -q help:evaluate -Dexpression=version.camunda -DforceStdout)
+          test -n "$CAMUNDA_VERSION"
+          echo "CAMUNDA_VERSION=$CAMUNDA_VERSION" >> "$GITHUB_OUTPUT"
 
 
   build-and-test:
@@ -111,7 +114,7 @@ jobs:
 
       - name: Set connector version
         run: |
-          mvn versions:set -DnewVersion=${{ inputs.final_version }} -DgenerateBackupPoms=false
+          mvn -N versions:set -DnewVersion=${{ inputs.final_version }} -DgenerateBackupPoms=false
       - name: build
         run: mvn -B -PcheckFormat package --file pom.xml -DskipTests # as we've run the tests in the previous job
 

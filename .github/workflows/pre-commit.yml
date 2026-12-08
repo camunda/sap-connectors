@@ -15,11 +15,21 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write   # Vault JWT login for the Maven-based Spotless hook
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Install asdf & tools
         uses: asdf-vm/actions/install@v4
+      - name: Configure Maven read mirror
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: ./.github/actions/setup-nes-maven
+        with:
+          vault-url: ${{ secrets.VAULT_ADDR }}
+          vault-role: ${{ secrets.VAULT_JWT_ROLE }}
+          vault-path: ${{ secrets.VAULT_JWT_PATH }}
+          vault-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
       - name: Run pre-commit
         run: pre-commit run --all
-

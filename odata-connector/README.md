@@ -58,11 +58,10 @@ and the normal build workflow still run; a skipped SAP E2E job is not a pass.
 
 ### HeroDevs Never-Ending Support (NES) dependencies
 
-`spring-boot-starter-camunda-connectors` (test scope) transitively pulls Camunda-patched,
-pre-release Spring artifacts (e.g. `6.2.19-spring-framework-6.2.21`) that only exist on
-Camunda's internal Artifactory (`herodevs-nes` repository in `pom.xml`). The public HeroDevs
-endpoint returns `401` without authentication, so a clean local `mvn install`/`mvn test` needs
-a mirror + credentials configured in `~/.m2/settings.xml`, same as CI:
+The OData test starter and the RFC build use HeroDevs Spring backports from
+Camunda's internal Maven repository (`herodevs-nes` in the parent `pom.xml`).
+A clean local Maven build needs an authenticated read mirror in `~/.m2/settings.xml`,
+as in CI:
 
 ```xml
 <mirror>
@@ -72,9 +71,9 @@ a mirror + credentials configured in `~/.m2/settings.xml`, same as CI:
 </mirror>
 ```
 
-with a matching `<server>` entry (`id: camunda-nexus`) supplying your internal Artifactory
-credentials. Without this, local builds fail with `401` once the local Maven cache no longer
-has these artifacts. Ask a team member for credentials if you don't have internal Artifactory access.
+with a matching `<server>` entry (`id: camunda-nexus`) for your authorized
+Camunda Maven read credentials. Request access through your team if needed;
+without it, a clean local build fails with `401`.
 
 ### OData sample backend
 

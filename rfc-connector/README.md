@@ -13,6 +13,10 @@ So the Connector needs to be deployed as a `.war` Java application on Cloud Foun
 
 ## Development
 
+On `release/8.8`, the RFC build uses HeroDevs Spring Boot and Spring Framework
+security backports. Configure authenticated read access to the Maven mirror
+before building, as described in the [NES dependencies setup](../odata-connector/README.md#herodevs-never-ending-support-nes-dependencies).
+
 (optional) compile in a version of JCo for local dev: `mvn install:install-file -Dfile=sapjco3.jar -DgroupId=com.sap.conn.jco -DartifactId=com.sap.conn.jco.sapjco3 -Dversion=3.1.10 -Dpackaging=jar`
 
 - create a `<dest>.jcoDestination` file in the classpath to configure the connection to the SAP system

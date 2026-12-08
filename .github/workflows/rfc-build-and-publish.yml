@@ -10,12 +10,14 @@ on:
 jobs:
   unit-test:
     permissions:
-      contents: read   # tests only need to read the repository
+      contents: read
+      id-token: write   # Vault JWT login for NES dependency resolution
     uses: ./.github/workflows/rfc-reusable-unit-test.yml
     with:
       java-version: '21'
       distribution: 'temurin'
       maven-options: '-PcheckFormat'
+    secrets: inherit
 
 
   build-and-gh_release:
@@ -33,7 +35,6 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: maven
 
       - name: Import Secrets
         id: vault-secrets

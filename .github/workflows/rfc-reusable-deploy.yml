@@ -134,7 +134,6 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: maven
 
       - name: Import Secrets
         id: artifactory-secrets
@@ -162,7 +161,7 @@ jobs:
           mirrors: '[{"url": "https://repository.nexus.camunda.cloud/content/groups/internal/", "id": "camunda-nexus", "mirrorOf": "camunda-nexus,herodevs-nes", "name": "camunda Nexus"}]'
 
       - name: build
-        run: mvn package -DskipTests # as we've run the tests in the previous job
+        run: mvn -pl rfc-connector package -DskipTests # as we've run the tests in the previous job
 
       # second, prep deployment descriptor
       - name: download mtad.yaml

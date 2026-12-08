@@ -165,7 +165,7 @@ jobs:
             exit 0
           fi
           git switch -c "$VERSION_BRANCH"
-          mvn -B -q versions:set -DnewVersion="$NEXT_SNAPSHOT_VERSION" -DgenerateBackupPoms=false
+          mvn -B -N -q versions:set -DnewVersion="$NEXT_SNAPSHOT_VERSION" -DgenerateBackupPoms=false
           CHANGED_FILES=$(git status --porcelain)
           if [[ "$CHANGED_FILES" != "$(printf ' M %s\n' odata-connector/pom.xml pom.xml rfc-connector/pom.xml)" ]]; then
             echo "::error::versions:set changed unexpected files:"$'\n'"${CHANGED_FILES}"
