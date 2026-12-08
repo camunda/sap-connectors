@@ -6,6 +6,12 @@ on:
      final_version:
        required: true
        type: string
+     candidate_sha256:
+       required: true
+       type: string
+     artifact_suffix:
+       required: true
+       type: string
 
 jobs:
   unit-test:
@@ -22,44 +28,61 @@ jobs:
     needs: unit-test
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # required by ncipollo/release-action to publish the GitHub release
+      contents: write   # required to publish the GitHub Release
       id-token: write   # required for OIDC auth against Google Artifact Registry
 
     steps:
       - uses: actions/checkout@v6
-
-      - name: set up jdk 25
-        uses: actions/setup-java@v5
         with:
-          java-version: '25'
-          distribution: 'temurin'
-          cache: maven
-      - name: Set connector version
+          persist-credentials: false
+
+      - name: Download the verified RFC candidate
+        uses: actions/download-artifact@v8
+        with:
+          name: rfc-candidate-${{ inputs.artifact_suffix }}
+          path: rfc-connector/target
+
+      - name: Check candidate SHA-256 before upload
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
+          EXPECTED_SHA256: ${{ inputs.candidate_sha256 }}
         run: |
-          mvn versions:set -DnewVersion=${{ inputs.final_version }} -DgenerateBackupPoms=false
-      - name: build project
-        run: mvn clean package -DskipTests
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_SHA256" "rfc-connector/target/rfc-$FINAL_VERSION.war" | sha256sum -c -
 
-      - name: create release
-        uses: ncipollo/release-action@v1
-        with:
-          artifacts: "rfc-connector/target/*.war,rfc-connector/element-templates/*.json,rfc-connector/mtad.yaml.example"
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: "rfc-${{ inputs.final_version }}"
-          name: "RFC ${{ inputs.final_version }}"
-          body: "RFC Release ${{ inputs.final_version }}"
-          commit: ${{github.ref}}
-          allowUpdates: 'true'
-          removeArtifacts: 'true'
+      - name: Publish the verified numeric release
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/publish-github-release.mjs "rfc-$FINAL_VERSION" "RFC $FINAL_VERSION" \
+            "rfc-connector/target/rfc-$FINAL_VERSION.war" \
+            rfc-connector/element-templates/*.json rfc-connector/mtad.yaml.example
+
+      - name: Verify the published tag and WAR
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
+          EXPECTED_SHA256: ${{ inputs.candidate_sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="refs/tags/rfc-$FINAL_VERSION"
+          actual="$(git ls-remote --exit-code origin "$ref")"
+          if [[ "$actual" != "$GITHUB_SHA"$'\t'"$ref" ]]; then
+            echo "::error::rfc-$FINAL_VERSION does not point to tested commit $GITHUB_SHA"
+            exit 1
+          fi
+          bash scripts/verify-published-rfc.sh "$FINAL_VERSION" "$EXPECTED_SHA256"
 
       # The steps below build and push a minimal `scratch` image containing only the
       # just-released RFC connector WAR, for internal CVE scanning of the sap-connectors
       # repo. This is NOT a supported RFC runtime distribution - see rfc-connector/Dockerfile.scanner.
       - name: Stage RFC scanner image context
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
         run: |
           set -euo pipefail
-          RFC_WAR=$(find rfc-connector/target -maxdepth 1 -name 'rfc-*.war' -print -quit)
-          if [ -z "$RFC_WAR" ]; then
+          RFC_WAR="rfc-connector/target/rfc-$FINAL_VERSION.war"
+          if [[ ! -f "$RFC_WAR" ]]; then
             echo "ERROR: No WAR file found in rfc-connector/target/" >&2
             exit 1
           fi
