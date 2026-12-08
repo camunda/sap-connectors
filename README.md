@@ -20,3 +20,8 @@ Each connector has its own development and release workflow. Please refer to the
 - [RFC Connector Development & Release](./rfc-connector/README.md)
 - [OData Connector Development & Release](./odata-connector/README.md)
 
+For same-repository pull requests to `release/8.8`, the candidate check builds
+the numeric-version OData image and RFC WAR with JDK 21 and authenticated Maven
+access. It checks startup and liveness for both artifacts, effective Guava for
+OData, and the packaged Gateway/Protobuf classes for RFC. Candidate files stay on
+the runner; this check does not publish artifacts or exercise live SAP BTP/JCo.

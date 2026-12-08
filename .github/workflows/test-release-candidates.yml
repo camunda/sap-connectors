@@ -1,0 +1,60 @@
+name: Test 8.8 release candidates
+
+on:
+  pull_request:
+    branches: ['release/8.8']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - name: Configure Maven read mirror
+        uses: ./.github/actions/setup-nes-maven
+        with:
+          vault-url: ${{ secrets.VAULT_ADDR }}
+          vault-role: ${{ secrets.VAULT_JWT_ROLE }}
+          vault-path: ${{ secrets.VAULT_JWT_PATH }}
+          vault-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
+      - name: Build numeric-version candidates
+        run: |
+          snapshot="$(mvn -B -N -ntp -q help:evaluate -Dexpression=project.version -DforceStdout)"
+          if [[ ! "$snapshot" =~ ^8\.8\.[0-9]+-SNAPSHOT$ ]]; then
+            echo "Expected an 8.8 patch snapshot, got '$snapshot'" >&2
+            exit 1
+          fi
+          version="${snapshot%-SNAPSHOT}"
+          base="$(mvn -B -N -ntp -q help:evaluate -Dexpression=version.camunda -DforceStdout)"
+          mvn -B -N -ntp versions:set -DnewVersion="$version" -DgenerateBackupPoms=false
+          mvn -B -ntp -PcheckFormat clean package -DskipTests
+          printf 'CANDIDATE_VERSION=%s\nBASE_VERSION=%s\n' "$version" "$base" >> "$GITHUB_ENV"
+
+      - name: Verify the packaged RFC WAR on the runner
+        run: |
+          war="rfc-connector/target/rfc-$CANDIDATE_VERSION.war"
+          expected="$(sha256sum "$war")"
+          bash scripts/test-rfc-runtime.sh "$war" "${expected%% *}"
+
+      - name: Install Skopeo
+        run: sudo apt-get update && sudo apt-get install -y skopeo
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Verify the exact locally built OData image
+        run: bash scripts/test-odata-candidate.sh "$CANDIDATE_VERSION" "$BASE_VERSION" "$RUNNER_TEMP/odata.oci"
