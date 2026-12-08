@@ -32,4 +32,7 @@ jobs:
           vault-path: ${{ secrets.VAULT_JWT_PATH }}
           vault-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
       - name: Run pre-commit
+        env:
+          # Spotless resolves the RFC BOM; the other hooks don't need Maven credentials.
+          SKIP: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'spotless' || '' }}
         run: pre-commit run --all

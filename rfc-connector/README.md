@@ -16,6 +16,9 @@ So the Connector needs to be deployed as a `.war` Java application on Cloud Foun
 On `release/8.8`, the RFC build uses HeroDevs Spring Boot and Spring Framework
 security backports. Configure authenticated read access to the Maven mirror
 before building, as described in the [NES dependencies setup](../odata-connector/README.md#herodevs-never-ending-support-nes-dependencies).
+On fork PRs, CI skips the RFC unit-test job and the Maven-based Spotless hook
+because the Maven mirror credentials are unavailable. Other pre-commit hooks
+still run.
 
 (optional) compile in a version of JCo for local dev: `mvn install:install-file -Dfile=sapjco3.jar -DgroupId=com.sap.conn.jco -DartifactId=com.sap.conn.jco.sapjco3 -Dversion=3.1.10 -Dpackaging=jar`
 
