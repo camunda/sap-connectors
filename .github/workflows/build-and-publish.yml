@@ -93,8 +93,18 @@ jobs:
           echo "FINAL_VERSION=${FINAL_VERSION}" >> "$GITHUB_OUTPUT"
           echo "NEXT_SNAPSHOT_VERSION=${NEXT_SNAPSHOT_VERSION}" >> "$GITHUB_OUTPUT"
 
-  odata-release:
+  verify-candidates:
     needs: build-final-version
+    if: github.ref_name != 'main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/verify-release-candidates.yml
+    with:
+      final_version: ${{ needs.build-final-version.outputs.FINAL_VERSION }}
+
+  odata-release:
+    needs: [build-final-version, verify-candidates]
+    if: ${{ !cancelled() && needs.build-final-version.result == 'success' && (github.ref_name == 'main' || needs.verify-candidates.result == 'success') }}
     permissions:
       contents: write   # required by odata-build-and-publish.yml to publish the GitHub release
       id-token: write   # required by odata-build-and-publish.yml for the Vault JWT login
@@ -102,9 +112,12 @@ jobs:
     secrets: inherit
     with:
       final_version: ${{ needs.build-final-version.outputs.FINAL_VERSION }}
+      candidate_digest: ${{ needs.verify-candidates.outputs.odata_digest }}
+      artifact_suffix: ${{ needs.verify-candidates.outputs.artifact_suffix }}
 
   rfc-release:
-    needs: build-final-version
+    needs: [build-final-version, verify-candidates]
+    if: ${{ !cancelled() && needs.build-final-version.result == 'success' && (github.ref_name == 'main' || needs.verify-candidates.result == 'success') }}
     permissions:
       contents: write   # required by rfc-build-and-publish.yml to publish the GitHub release
       id-token: write   # required by rfc-build-and-publish.yml for OIDC auth against Google Artifact Registry
@@ -112,6 +125,8 @@ jobs:
     secrets: inherit
     with:
       final_version: ${{ needs.build-final-version.outputs.FINAL_VERSION }}
+      candidate_sha256: ${{ needs.verify-candidates.outputs.rfc_sha256 }}
+      artifact_suffix: ${{ needs.verify-candidates.outputs.artifact_suffix }}
 
   # Opens a version-only PR that advances the branch to the next patch -SNAPSHOT once both connectors are released.
   # The PR is not merged automatically.

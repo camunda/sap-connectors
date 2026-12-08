@@ -1,0 +1,96 @@
+name: Verify 8.10 release candidates
+
+on:
+  workflow_call:
+    inputs:
+      final_version:
+        required: true
+        type: string
+    outputs:
+      odata_digest:
+        value: ${{ jobs.verify.outputs.odata_digest }}
+      rfc_sha256:
+        value: ${{ jobs.verify.outputs.rfc_sha256 }}
+      artifact_suffix:
+        value: ${{ jobs.verify.outputs.artifact_suffix }}
+      candidate_version:
+        value: ${{ jobs.verify.outputs.candidate_version }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      odata_digest: ${{ steps.odata.outputs.digest }}
+      rfc_sha256: ${{ steps.rfc.outputs.sha256 }}
+      artifact_suffix: ${{ steps.package.outputs.artifact_suffix }}
+      candidate_version: ${{ steps.package.outputs.candidate_version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: temurin
+          cache: maven
+
+      - name: Build numeric-version candidates
+        id: package
+        env:
+          FINAL_VERSION: ${{ inputs.final_version }}
+        run: |
+          snapshot="$(mvn -B -N -ntp -q help:evaluate -Dexpression=project.version -DforceStdout)"
+          if [[ ! "$snapshot" =~ ^8\.10\.[0-9]+-SNAPSHOT$ ]]; then
+            echo "Expected an 8.10 patch snapshot, got '$snapshot'" >&2
+            exit 1
+          fi
+          version="${snapshot%-SNAPSHOT}"
+          if [[ -n "$FINAL_VERSION" && "$FINAL_VERSION" != "$version" ]]; then
+            echo "Expected release version '$version', got '$FINAL_VERSION'" >&2
+            exit 1
+          fi
+          base="$(mvn -B -N -ntp -q help:evaluate -Dexpression=version.camunda -DforceStdout)"
+          mvn -B -ntp versions:set -DnewVersion="$version" -DgenerateBackupPoms=false
+          mvn -B -ntp -PcheckFormat clean package -DskipTests
+          printf 'CANDIDATE_VERSION=%s\nBASE_VERSION=%s\n' "$version" "$base" >> "$GITHUB_ENV"
+          echo "candidate_version=$version" >> "$GITHUB_OUTPUT"
+          echo "artifact_suffix=$version-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the packaged RFC WAR
+        id: rfc
+        run: |
+          war="rfc-connector/target/rfc-$CANDIDATE_VERSION.war"
+          expected="$(sha256sum "$war")"
+          bash scripts/test-rfc-runtime.sh "$war" "${expected%% *}"
+          echo "sha256=${expected%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Skopeo
+        run: sudo apt-get update && sudo apt-get install -y skopeo
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Verify the exact locally built OData image
+        id: odata
+        run: bash scripts/test-odata-candidate.sh "$CANDIDATE_VERSION" "$BASE_VERSION" "$RUNNER_TEMP/odata.oci"
+
+      - name: Keep verified OData image for the release job
+        uses: actions/upload-artifact@v7
+        with:
+          name: odata-candidate-${{ steps.package.outputs.artifact_suffix }}
+          path: ${{ runner.temp }}/odata.oci
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 0 }}
+
+      - name: Keep verified RFC WAR for the release job
+        uses: actions/upload-artifact@v7
+        with:
+          name: rfc-candidate-${{ steps.package.outputs.artifact_suffix }}
+          path: rfc-connector/target/rfc-${{ steps.package.outputs.candidate_version }}.war
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 0 }}

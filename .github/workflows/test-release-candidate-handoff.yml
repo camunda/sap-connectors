@@ -1,0 +1,56 @@
+name: Test 8.10 release candidate handoff
+
+on:
+  pull_request:
+    branches: ['release/8.10']
+
+permissions:
+  contents: read
+
+jobs:
+  verify-candidates:
+    uses: ./.github/workflows/verify-release-candidates.yml
+    with:
+      final_version: ''
+
+  verify-handoff:
+    needs: verify-candidates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test draft release recovery without publishing
+        run: node --test scripts/publish-github-release.test.mjs
+      - name: Download the verified OData candidate
+        uses: actions/download-artifact@v8
+        with:
+          name: odata-candidate-${{ needs.verify-candidates.outputs.artifact_suffix }}
+          path: ${{ runner.temp }}
+      - name: Download the verified RFC candidate
+        uses: actions/download-artifact@v8
+        with:
+          name: rfc-candidate-${{ needs.verify-candidates.outputs.artifact_suffix }}
+          path: rfc-connector/target
+      - name: Check the downloaded RFC candidate
+        env:
+          FINAL_VERSION: ${{ needs.verify-candidates.outputs.candidate_version }}
+          EXPECTED_SHA256: ${{ needs.verify-candidates.outputs.rfc_sha256 }}
+        run: |
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_SHA256" "rfc-connector/target/rfc-$FINAL_VERSION.war" | sha256sum -c -
+      - name: Install Skopeo
+        run: sudo apt-get update && sudo apt-get install -y skopeo
+      - name: Exercise image promotion and retry in a disposable registry
+        env:
+          FINAL_VERSION: ${{ needs.verify-candidates.outputs.candidate_version }}
+          EXPECTED_DIGEST: ${{ needs.verify-candidates.outputs.odata_digest }}
+        run: |
+          registry="$(docker run -d -p 127.0.0.1::5000 registry:3)"
+          trap 'docker rm -f "$registry" >/dev/null' EXIT
+          address="$(docker port "$registry" 5000/tcp)"
+          curl -fsS --retry 5 --retry-connrefused --max-time 5 "http://$address/v2/" >/dev/null
+          image="$address/odata:$FINAL_VERSION"
+          bash scripts/publish-odata-candidate.sh "$RUNNER_TEMP/odata.oci" "$EXPECTED_DIGEST" "$image"
+          bash scripts/publish-odata-candidate.sh "$RUNNER_TEMP/odata.oci" "$EXPECTED_DIGEST" "$image"
