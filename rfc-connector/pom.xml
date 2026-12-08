@@ -17,7 +17,7 @@
   <description>Camunda RFC protocol outbound Connector</description>
 
   <properties>
-    <version.spring-boot>4.1.1</version.spring-boot>
+    <version.spring-boot>4.1.3</version.spring-boot>
     <version.logback>1.6.5</version.logback>
     <version.tomcat-embed>11.0.27</version.tomcat-embed>
     <version.bouncycastle>1.86</version.bouncycastle>
@@ -46,7 +46,7 @@
       <dependency>
         <groupId>io.netty</groupId>
         <artifactId>netty-bom</artifactId>
-        <version>4.2.18.Final</version>
+        <version>4.2.20.Final</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
