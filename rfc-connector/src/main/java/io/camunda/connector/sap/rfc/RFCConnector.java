@@ -126,7 +126,7 @@ public class RFCConnector implements OutboundConnectorFunction {
       LOGGER.debug("received {} TABLES", request.tables().length);
       for (Tables t :
           Arrays.stream(request.tables())
-              .filter(x -> x.isReturn() == null)
+              .filter(x -> !Boolean.TRUE.equals(x.isReturn()))
               .toArray(Tables[]::new)) { //> we only want the "non-returntables"
         var _t = result.get(t.name()).getAsCollection().asList(HashMap.class);
         tablesNode.put(t.name(), _t);

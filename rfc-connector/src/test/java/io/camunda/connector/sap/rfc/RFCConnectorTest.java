@@ -105,6 +105,28 @@ public class RFCConnectorTest {
   }
 
   @Test
+  void tables_flagged_with_isReturn_false_are_returned() {
+    var result = mock(RfmRequestResult.class, RETURNS_DEEP_STUBS);
+    var request =
+        new RFCConnectorRequest(
+            "dest",
+            "rfm",
+            "Z_X",
+            null,
+            null,
+            null,
+            new Tables[] {
+              new Tables("T_NULL", "T", null, null, null),
+              new Tables("T_FALSE", "T", null, false, null),
+              new Tables("RETURN", null, null, true, null)
+            });
+
+    var tables = RFCConnector.buildResponse(request, result).getJSONObject("tables");
+
+    assertThat(tables.keySet()).containsExactlyInAnyOrder("T_NULL", "T_FALSE");
+  }
+
+  @Test
   void changing_results_can_be_structures_and_scalars() {
     var result = mock(RfmRequestResult.class, RETURNS_DEEP_STUBS);
     when(result.get("CS").isResultCollection()).thenReturn(false);
