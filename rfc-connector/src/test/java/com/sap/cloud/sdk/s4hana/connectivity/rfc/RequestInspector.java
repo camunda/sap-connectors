@@ -1,6 +1,5 @@
 package com.sap.cloud.sdk.s4hana.connectivity.rfc;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -42,15 +41,8 @@ public final class RequestInspector {
   /**
    * @return the names of the parameters the SDK evaluates for error messages
    */
-  @SuppressWarnings("unchecked")
   public static Set<String> returnParameterNames(AbstractRemoteFunctionRequest<?, ?> request) {
-    try {
-      Field field = AbstractRemoteFunctionRequest.class.getDeclaredField("returnParameterNames");
-      field.setAccessible(true);
-      return new LinkedHashSet<>((Set<String>) field.get(request));
-    } catch (ReflectiveOperationException e) {
-      throw new IllegalStateException(e);
-    }
+    return new LinkedHashSet<>(request.getReturnParameterNames());
   }
 
   private static Object plain(Value<?> value) {

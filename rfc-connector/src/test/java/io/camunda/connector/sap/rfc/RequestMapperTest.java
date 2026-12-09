@@ -14,6 +14,7 @@ import io.camunda.connector.sap.rfc.model.RFCConnectorRequest;
 import io.camunda.connector.sap.rfc.model.Tables;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -200,6 +201,146 @@ class RequestMapperTest {
     value.put("B", null);
     assertThat(params(rfm(new Exporting[] {new Exporting("P", "T", value)}, null, null, null)))
         .containsExactly(Map.of("kind", "EXPORTING", "name", "P", "value", Map.of("A", "1")));
+  }
+
+  @Test
+  void null_fields_in_tables_rows_are_skipped() {
+    var row = new LinkedHashMap<String, Object>();
+    row.put("A", "1");
+    row.put("B", null);
+    assertThat(
+            params(
+                rfm(
+                    null,
+                    null,
+                    null,
+                    new Tables[] {new Tables("T1", "T", null, null, List.of(row))})))
+        .containsExactly(
+            Map.of("kind", "TABLES", "name", "T1", "value", List.of(Map.of("A", "1"))));
+  }
+
+  @Test
+  void null_fields_in_exporting_table_rows_are_skipped() {
+    var row = new LinkedHashMap<String, Object>();
+    row.put("A", "1");
+    row.put("B", null);
+    assertThat(
+            params(
+                rfm(new Exporting[] {new Exporting("I_TAB", "T", List.of(row))}, null, null, null)))
+        .containsExactly(
+            Map.of("kind", "EXPORTING", "name", "I_TAB", "value", List.of(Map.of("A", "1"))));
+  }
+
+  @Test
+  void null_fields_in_nested_structure_are_skipped() {
+    var inner = new LinkedHashMap<String, Object>();
+    inner.put("F", "x");
+    inner.put("G", null);
+    var value = Map.<String, Object>of("SUB", inner);
+    assertThat(params(rfm(new Exporting[] {new Exporting("P", "T", value)}, null, null, null)))
+        .containsExactly(
+            Map.of("kind", "EXPORTING", "name", "P", "value", Map.of("SUB", Map.of("F", "x"))));
+  }
+
+  @Test
+  void null_fields_in_rows_of_a_table_nested_in_a_structure_are_skipped() {
+    var row = new LinkedHashMap<String, Object>();
+    row.put("N", 1);
+    row.put("M", null);
+    var value = Map.<String, Object>of("ITEMS", List.of(row));
+    assertThat(params(rfm(new Exporting[] {new Exporting("P", "T", value)}, null, null, null)))
+        .containsExactly(
+            Map.of(
+                "kind",
+                "EXPORTING",
+                "name",
+                "P",
+                "value",
+                Map.of("ITEMS", List.of(Map.of("N", 1)))));
+  }
+
+  @Test
+  void list_with_a_single_null_element_is_rejected_with_parameter_name() {
+    var request =
+        rfm(
+            new Exporting[] {new Exporting("I_TAB", "T", Arrays.asList((Object) null))},
+            null,
+            null,
+            null);
+    assertThatThrownBy(() -> RequestMapper.toSdkRequest(request))
+        .isInstanceOf(ConnectorInputException.class)
+        .hasMessageContaining("'I_TAB' must be a list of objects");
+  }
+
+  @Test
+  void big_decimal_with_many_decimals_is_passed_unchanged_at_top_level() {
+    var params =
+        params(
+            rfm(
+                new Exporting[] {new Exporting("P", "T", new BigDecimal("1234567.123456789"))},
+                null,
+                null,
+                null));
+
+    assertThat(params.get(0).get("value"))
+        .isExactlyInstanceOf(BigDecimal.class)
+        .isEqualTo(new BigDecimal("1234567.123456789"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void big_decimal_with_many_decimals_is_passed_unchanged_in_a_structure_field() {
+    var value = Map.<String, Object>of("F", new BigDecimal("1234567.123456789"));
+    var params = params(rfm(new Exporting[] {new Exporting("P", "T", value)}, null, null, null));
+
+    assertThat(((Map<String, Object>) params.get(0).get("value")).get("F"))
+        .isExactlyInstanceOf(BigDecimal.class)
+        .isEqualTo(new BigDecimal("1234567.123456789"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void big_decimal_with_many_decimals_is_passed_unchanged_in_a_table_row_field() {
+    var row = Map.<String, Object>of("C", new BigDecimal("1234567.123456789"));
+    var params =
+        params(
+            rfm(null, null, null, new Tables[] {new Tables("T1", "T", null, null, List.of(row))}));
+
+    assertThat(((List<Map<String, Object>>) params.get(0).get("value")).get(0).get("C"))
+        .isExactlyInstanceOf(BigDecimal.class)
+        .isEqualTo(new BigDecimal("1234567.123456789"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void scalar_fields_of_a_structure_keep_their_input_order() {
+    var value = new LinkedHashMap<String, Object>();
+    value.put("ZULU", "1");
+    value.put("ALPHA", 2);
+    value.put("MIKE", true);
+    value.put("BRAVO", new BigDecimal("4.5"));
+    value.put("YANKEE", 5L);
+    var params = params(rfm(new Exporting[] {new Exporting("P", "T", value)}, null, null, null));
+
+    assertThat(((Map<String, Object>) params.get(0).get("value")).keySet())
+        .containsExactly("ZULU", "ALPHA", "MIKE", "BRAVO", "YANKEE");
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void scalar_fields_of_a_table_row_keep_their_input_order() {
+    var row = new LinkedHashMap<String, Object>();
+    row.put("ZULU", "1");
+    row.put("ALPHA", 2);
+    row.put("MIKE", true);
+    row.put("BRAVO", new BigDecimal("4.5"));
+    row.put("YANKEE", 5L);
+    var params =
+        params(
+            rfm(null, null, null, new Tables[] {new Tables("T1", "T", null, null, List.of(row))}));
+
+    assertThat(((List<Map<String, Object>>) params.get(0).get("value")).get(0).keySet())
+        .containsExactly("ZULU", "ALPHA", "MIKE", "BRAVO", "YANKEE");
   }
 
   @Test
