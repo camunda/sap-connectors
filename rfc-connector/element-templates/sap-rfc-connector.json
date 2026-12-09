@@ -3,7 +3,7 @@
   "name" : "SAP RFC connector",
   "id" : "io.camunda.connector.sap.rfc.outbound.v1",
   "documentationRef" : "https://docs.camunda.io/xxx",
-  "version" : 1,
+  "version" : 2,
   "category" : {
     "id" : "connectors",
     "name" : "Connectors"
@@ -88,14 +88,14 @@
   }, {
     "id" : "exporting",
     "label" : "exporting parameter",
-    "description" : "variables to send to the the module/BAPI",
+    "description" : "variables to send to the module/BAPI; 'value' can be a scalar, a context (structure) or a list of contexts (table)",
     "optional" : true,
     "value" : "=[{name:\"param\", type:\"type\", value:\"value\"}]",
     "constraints" : {
       "notEmpty" : false,
       "pattern" : {
-        "value" : "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*,\\s*value\\s*:\\s*[^,{}]*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*,\\s*value\\s*:\\s*[^,{}]*\\}\\s*)*)?\\s*\\])?\\s*$",
-        "message" : "must be an array list with each entry having 'name', 'type' and 'value' keys"
+        "value" : "^\\s*(=\\[[\\s\\S]*\\])?\\s*$",
+        "message" : "must be a FEEL list expression, e.g. =[{name:\"param\", type:\"type\"}]"
       }
     },
     "feel" : "optional",
@@ -108,14 +108,14 @@
   }, {
     "id" : "importing",
     "label" : "importing parameter",
-    "description" : "which variables the module/BAPI returns should be picked up",
+    "description" : "which variables the module/BAPI returns should be picked up; set 'isReturn' to true for a RETURN structure so that error messages fail the call",
     "optional" : true,
     "value" : "=[{name:\"param\", type:\"type\"}]",
     "constraints" : {
       "notEmpty" : false,
       "pattern" : {
-        "value" : "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*\\}\\s*)*)?\\s*\\])?\\s*$",
-        "message" : "must be an array list with each entry having 'name' and 'type' keys"
+        "value" : "^\\s*(=\\[[\\s\\S]*\\])?\\s*$",
+        "message" : "must be a FEEL list expression, e.g. =[{name:\"param\", type:\"type\"}]"
       }
     },
     "feel" : "optional",
@@ -128,14 +128,14 @@
   }, {
     "id" : "changing",
     "label" : "changing parameter",
-    "description" : "which variables the module/BAPI receives and returns should be processed",
+    "description" : "which variables the module/BAPI receives and returns should be processed; 'value' can be a scalar, a context (structure) or a list of contexts (table)",
     "optional" : true,
     "value" : "=[{name:\"param\", type:\"type\", value:\"value\"}]",
     "constraints" : {
       "notEmpty" : false,
       "pattern" : {
-        "value" : "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*(,\\s*value\\s*:\\s*[^,{}]*?)?\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*(,\\s*value\\s*:\\s*[^,{}]*?)?\\}\\s*)*)?\\s*\\])?\\s*$",
-        "message" : "must be an array list with each entry having 'name', 'type' and (optional) 'value' keys"
+        "value" : "^\\s*(=\\[[\\s\\S]*\\])?\\s*$",
+        "message" : "must be a FEEL list expression, e.g. =[{name:\"param\", type:\"type\"}]"
       }
     },
     "feel" : "optional",
@@ -153,14 +153,14 @@
   }, {
     "id" : "tables",
     "label" : "tables parameter",
-    "description" : "which tables the module/BAPI receives and returns should be managed,\n for RETURN table BAPIRET2, set 'isReturn' to true",
+    "description" : "which tables the module/BAPI receives and returns should be managed; use 'rows' (list of contexts) to send table data,\n for RETURN table BAPIRET2, set 'isReturn' to true",
     "optional" : true,
     "value" : "=[{name:\"table\", type: \"some_type\"},{name:\"BAPIRET2\", isReturn:true}]",
     "constraints" : {
       "notEmpty" : false,
       "pattern" : {
-        "value" : "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*(type\\s*:\\s*[^,{}]*|isReturn\\s*:\\s*true)\\s*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*(type\\s*:\\s*[^,{}]*|isReturn\\s*:\\s*true)\\s*\\}\\s*)*)?\\s*\\])?\\s*$",
-        "message" : "must be an array list with each entry having 'name'; type and isReturn are mutually exclusive"
+        "value" : "^\\s*(=\\[[\\s\\S]*\\])?\\s*$",
+        "message" : "must be a FEEL list expression, e.g. =[{name:\"param\", type:\"type\"}]"
       }
     },
     "feel" : "optional",
@@ -174,7 +174,7 @@
     "id" : "version",
     "label" : "Version",
     "description" : "Version of the element template",
-    "value" : "1",
+    "value" : "2",
     "group" : "connector",
     "binding" : {
       "key" : "elementTemplateVersion",

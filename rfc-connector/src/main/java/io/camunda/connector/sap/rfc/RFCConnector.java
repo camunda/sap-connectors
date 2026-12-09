@@ -5,8 +5,6 @@ import com.sap.cloud.sdk.s4hana.connectivity.exception.RequestExecutionException
 import com.sap.cloud.sdk.s4hana.connectivity.exception.RequestSerializationException;
 import com.sap.cloud.sdk.s4hana.connectivity.rfc.AbstractRemoteFunctionRequest;
 import com.sap.cloud.sdk.s4hana.connectivity.rfc.AbstractRemoteFunctionRequestResult;
-import com.sap.cloud.sdk.s4hana.connectivity.rfc.BapiRequest;
-import com.sap.cloud.sdk.s4hana.connectivity.rfc.RfmRequest;
 import com.sap.conn.jco.JCoRuntimeException;
 import io.camunda.connector.api.annotation.OutboundConnector;
 import io.camunda.connector.api.error.ConnectorException;
@@ -15,13 +13,10 @@ import io.camunda.connector.api.outbound.OutboundConnectorFunction;
 import io.camunda.connector.generator.java.annotation.ElementTemplate;
 import io.camunda.connector.sap.rfc.model.*;
 import io.camunda.connector.sap.rfc.model.validator.CustomValidationProvider;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.HashMap;
-import org.apache.commons.lang3.ArrayUtils;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,7 +37,7 @@ import org.slf4j.LoggerFactory;
 @ElementTemplate(
     id = "io.camunda.connector.sap.rfc.outbound.v1",
     name = "SAP RFC connector",
-    version = 1,
+    version = 2,
     icon = "sap-rfc-connector-outbound.svg",
     documentationRef = "https://docs.camunda.io/xxx",
     inputDataClass = RFCConnectorRequest.class)
@@ -60,6 +55,10 @@ public class RFCConnector implements OutboundConnectorFunction {
   }
 
   private Object executeRequest(RFCConnectorRequest request) {
+    //> built first, so that invalid input is reported without contacting the destination service;
+    //> deliberately outside the try block below, to keep its ConnectorInputException as is
+    AbstractRemoteFunctionRequest req = RequestMapper.toSdkRequest(request);
+
     Destination destination = DestinationProvider.getDestination(request.destination());
     LOGGER.debug("Destination {}: {}", request.destination(), destination.getPropertyNames());
 
@@ -70,8 +69,6 @@ public class RFCConnector implements OutboundConnectorFunction {
     //      throw new RuntimeException(e);
     //    }
 
-    AbstractRemoteFunctionRequest req =
-        request.moduleType().equals("bapi") ? buildBapi(request) : buildRfm(request);
     try {
 
       LOGGER.debug(
@@ -170,132 +167,5 @@ public class RFCConnector implements OutboundConnectorFunction {
     finalResult.put("changing", changingNode);
 
     return finalResult;
-  }
-
-  private BapiRequest buildBapi(RFCConnectorRequest request) {
-    LOGGER.debug("Building BAPI request for {}", request.moduleName());
-    BapiRequest bapi = new BapiRequest(request.moduleName());
-    configureRequest(bapi, request, true);
-    return bapi;
-  }
-
-  private RfmRequest buildRfm(RFCConnectorRequest request) {
-    LOGGER.debug("Building RFM request for {}", request.moduleName());
-    RfmRequest rfm = new RfmRequest(request.moduleName());
-    configureRequest(rfm, request, false);
-    return rfm;
-  }
-
-  private void configureRequest(
-      AbstractRemoteFunctionRequest rfc, RFCConnectorRequest request, Boolean isBapi) {
-    if (request.exporting() != null) {
-      LOGGER.debug(
-          "sending EXPORTING: {}",
-          ArrayUtils.toString(request.exporting())); //> what we're sending to the called module
-      Arrays.stream(request.exporting())
-          .forEach(e -> invoke(rfc, "withExporting", e.name(), e.type(), e.value(), isBapi));
-    }
-
-    if (request.importing() != null) {
-      LOGGER.debug(
-          "sending IMPORTING: {}",
-          ArrayUtils.toString(
-              request.importing())); //> what's expected back from the called module
-      Arrays.stream(request.importing())
-          .forEach(i -> invoke(rfc, "withImporting", i.name(), i.type(), isBapi));
-    }
-
-    if (request.changing() != null) {
-      LOGGER.debug(
-          "sending CHANGING: {}",
-          ArrayUtils.toString(
-              request
-                  .changing())); //> what we're both sending to and expecting back from the called
-      // module
-      Arrays.stream(request.changing())
-          .forEach(
-              c -> {
-                if (c.value() != null) {
-                  invoke(rfc, "withChanging", c.name(), c.type(), c.value(), isBapi);
-                } else {
-                  invoke(rfc, "withChanging", c.name(), c.type(), isBapi);
-                }
-              });
-    }
-
-    if (request.tables() != null) {
-      LOGGER.debug(
-          "sending TABLES: {}",
-          ArrayUtils.toString(
-              request
-                  .tables())); //> what result tables we're expecting back from the called module
-      Arrays.stream(request.tables())
-          .forEach(
-              t -> {
-                if (Boolean.TRUE.equals(t.isReturn())) {
-                  invoke(
-                      rfc, "withTableAsReturn", t.name(), isBapi); //> specific BAPIRET2 handling
-                } else {
-                  invoke(rfc, "withTable", t.name(), t.type(), isBapi);
-                }
-              });
-    }
-  }
-
-  // exporting/changing
-  private void invoke(
-      AbstractRemoteFunctionRequest rfc,
-      String methodName,
-      String name,
-      String type,
-      Object value,
-      Boolean isBapi) {
-    try {
-      Method method =
-          isBapi
-              ? BapiRequest.class.getMethod(
-                  methodName, String.class, String.class, value.getClass())
-              : RfmRequest.class.getMethod(
-                  methodName, String.class, String.class, value.getClass());
-      method.invoke(rfc, name, type, value);
-    } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException ex) {
-      throw new IllegalArgumentException(ex);
-    }
-  }
-
-  // importing/tables
-  private void invoke(
-      AbstractRemoteFunctionRequest rfc,
-      String methodName,
-      String name,
-      String type,
-      Boolean isBapi) {
-    if (methodName.equals("withTable")) {
-      rfc.withTable(name, type).end();
-    } else {
-      try {
-        Method method =
-            isBapi
-                ? BapiRequest.class.getMethod(methodName, String.class, String.class)
-                : RfmRequest.class.getMethod(methodName, String.class, String.class);
-        method.invoke(rfc, name, type);
-      } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException ex) {
-        throw new IllegalArgumentException(ex);
-      }
-    }
-  }
-
-  // designated bapiret2 mapping
-  private void invoke(
-      AbstractRemoteFunctionRequest rfc, String methodName, String name, Boolean isBapi) {
-    try {
-      Method method =
-          isBapi
-              ? BapiRequest.class.getMethod(methodName, String.class)
-              : RfmRequest.class.getMethod(methodName, String.class);
-      method.invoke(rfc, name);
-    } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException ex) {
-      throw new IllegalArgumentException(ex);
-    }
   }
 }

@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotEmpty;
 // note: the regex constraints on the list parameters are element template constraints only
 // (checked by the Modeler). They must not be jakarta.validation @Pattern annotations: those only
 // apply to character sequences and make the runtime's default validator reject every request.
+// The content of the lists is checked by the CustomValidationProvider and the RequestMapper.
 public record RFCConnectorRequest(
     @TemplateProperty(
             label = "BTP destination name",
@@ -28,7 +29,8 @@ public record RFCConnectorRequest(
         String moduleName,
     @TemplateProperty(
             label = "exporting parameter",
-            description = "variables to send to the the module/BAPI",
+            description =
+                "variables to send to the module/BAPI; 'value' can be a scalar, a context (structure) or a list of contexts (table)",
             feel = FeelMode.optional,
             optional = true,
             defaultValue = "=[{name:\"param\", type:\"type\", value:\"value\"}]",
@@ -36,14 +38,13 @@ public record RFCConnectorRequest(
                 @TemplateProperty.PropertyConstraints(
                     pattern =
                         @TemplateProperty.Pattern(
-                            value =
-                                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*,\\s*value\\s*:\\s*[^,{}]*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*,\\s*value\\s*:\\s*[^,{}]*\\}\\s*)*)?\\s*\\])?\\s*$",
-                            message =
-                                "must be an array list with each entry having 'name', 'type' and 'value' keys")))
+                            value = RFCConnectorRequest.FEEL_LIST_PATTERN,
+                            message = RFCConnectorRequest.FEEL_LIST_MESSAGE)))
         Exporting[] exporting,
     @TemplateProperty(
             label = "importing parameter",
-            description = "which variables the module/BAPI returns should be picked up",
+            description =
+                "which variables the module/BAPI returns should be picked up; set 'isReturn' to true for a RETURN structure so that error messages fail the call",
             feel = FeelMode.optional,
             optional = true,
             defaultValue = "=[{name:\"param\", type:\"type\"}]",
@@ -51,15 +52,13 @@ public record RFCConnectorRequest(
                 @TemplateProperty.PropertyConstraints(
                     pattern =
                         @TemplateProperty.Pattern(
-                            value =
-                                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*\\}\\s*)*)?\\s*\\])?\\s*$",
-                            message =
-                                "must be an array list with each entry having 'name' and 'type' keys")))
+                            value = RFCConnectorRequest.FEEL_LIST_PATTERN,
+                            message = RFCConnectorRequest.FEEL_LIST_MESSAGE)))
         Importing[] importing,
     @TemplateProperty(
             label = "changing parameter",
             description =
-                "which variables the module/BAPI receives and returns should be processed",
+                "which variables the module/BAPI receives and returns should be processed; 'value' can be a scalar, a context (structure) or a list of contexts (table)",
             feel = FeelMode.optional,
             optional = true,
             defaultValue = "=[{name:\"param\", type:\"type\", value:\"value\"}]",
@@ -69,15 +68,13 @@ public record RFCConnectorRequest(
                 @TemplateProperty.PropertyConstraints(
                     pattern =
                         @TemplateProperty.Pattern(
-                            value =
-                                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*(,\\s*value\\s*:\\s*[^,{}]*?)?\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*(,\\s*value\\s*:\\s*[^,{}]*?)?\\}\\s*)*)?\\s*\\])?\\s*$",
-                            message =
-                                "must be an array list with each entry having 'name', 'type' and (optional) 'value' keys")))
+                            value = RFCConnectorRequest.FEEL_LIST_PATTERN,
+                            message = RFCConnectorRequest.FEEL_LIST_MESSAGE)))
         Changing[] changing,
     @TemplateProperty(
             label = "tables parameter",
             description =
-                "which tables the module/BAPI receives and returns should be managed,\n for RETURN table BAPIRET2, set 'isReturn' to true",
+                "which tables the module/BAPI receives and returns should be managed; use 'rows' (list of contexts) to send table data,\n for RETURN table BAPIRET2, set 'isReturn' to true",
             feel = FeelMode.optional,
             optional = true,
             type = TemplateProperty.PropertyType.String,
@@ -87,8 +84,13 @@ public record RFCConnectorRequest(
                 @TemplateProperty.PropertyConstraints(
                     pattern =
                         @TemplateProperty.Pattern(
-                            value =
-                                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*(type\\s*:\\s*[^,{}]*|isReturn\\s*:\\s*true)\\s*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*(type\\s*:\\s*[^,{}]*|isReturn\\s*:\\s*true)\\s*\\}\\s*)*)?\\s*\\])?\\s*$",
-                            message =
-                                "must be an array list with each entry having 'name'; type and isReturn are mutually exclusive")))
-        Tables[] tables) {}
+                            value = RFCConnectorRequest.FEEL_LIST_PATTERN,
+                            message = RFCConnectorRequest.FEEL_LIST_MESSAGE)))
+        Tables[] tables) {
+
+  /** Empty, or a FEEL list literal. Entries may nest contexts and lists (structures, tables). */
+  static final String FEEL_LIST_PATTERN = "^\\s*(=\\[[\\s\\S]*\\])?\\s*$";
+
+  static final String FEEL_LIST_MESSAGE =
+      "must be a FEEL list expression, e.g. =[{name:\"param\", type:\"type\"}]";
+}
