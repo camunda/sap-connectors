@@ -16,6 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Test cluster and credential helpers
+        run: node --test scripts/manage_cluster.test.js
+
       - name: set up jdk 25
         uses: actions/setup-java@v5
         with:
@@ -33,7 +36,7 @@ jobs:
         run: echo "VERSION=${{ env.VERSION }}" >> "$GITHUB_OUTPUT"
 
   deploy-to-btp:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
     needs: determine-connector-version
     permissions:
       contents: read
@@ -48,11 +51,17 @@ jobs:
 
   e2e:
     needs: deploy-to-btp
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/rfc-reusable-e2e-test.yml
     with:
       java-version: '25'
       distribution: 'temurin'
       maven-options: ''
+      cluster_id: ${{ needs.deploy-to-btp.outputs.cluster_uuid }}
+      region_id: ${{ needs.deploy-to-btp.outputs.region_id }}
+      base_domain: ${{ needs.deploy-to-btp.outputs.base_domain }}
     secrets: inherit
 
   undeploy:
