@@ -19,6 +19,9 @@ public class CustomValidationProvider implements ValidationProvider {
       throw new ConnectorInputException(
           new ValidationException("BTP destination must be a string"));
     }
+    if (request.moduleType() == null) {
+      throw new ConnectorInputException(new ValidationException("Module type must be a string"));
+    }
     if (request.moduleName() == null) {
       throw new ConnectorInputException(new ValidationException("Module name must be a string"));
     }

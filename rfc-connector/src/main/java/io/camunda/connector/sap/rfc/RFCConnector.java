@@ -1,6 +1,7 @@
 package io.camunda.connector.sap.rfc;
 
 import com.sap.cloud.sdk.cloudplatform.connectivity.Destination;
+import com.sap.cloud.sdk.result.ResultElement;
 import com.sap.cloud.sdk.s4hana.connectivity.exception.RequestExecutionException;
 import com.sap.cloud.sdk.s4hana.connectivity.exception.RequestSerializationException;
 import com.sap.cloud.sdk.s4hana.connectivity.rfc.AbstractRemoteFunctionRequest;
@@ -115,7 +116,7 @@ public class RFCConnector implements OutboundConnectorFunction {
     return msg;
   }
 
-  private static JSONObject buildResponse(
+  static JSONObject buildResponse(
       RFCConnectorRequest request, AbstractRemoteFunctionRequestResult result) {
 
     var finalResult = new JSONObject();
@@ -137,19 +138,7 @@ public class RFCConnector implements OutboundConnectorFunction {
     if (request.importing() != null && request.importing().length > 0) {
       LOGGER.debug("received {} IMPORTING", request.importing().length);
       for (Importing i : request.importing()) {
-        var resultItem = result.get(i.name());
-        Object _i;
-        if (resultItem.isResultCollection()) {
-          _i = resultItem.getAsCollection().asList(HashMap.class);
-        } else if (resultItem.isResultPrimitive()) {
-          _i = resultItem.getAsPrimitive().asString();
-        } else if (resultItem.isResultObject()) {
-          _i = resultItem.getAsObject().toString();
-        } else {
-          throw new ConnectorException(
-              ErrorCodes.REQUEST_SERIALIZATION_ERROR.name(),
-              "Unknown result type for importing parameter: " + i.name());
-        }
+        Object _i = toResponseValue(result.get(i.name()), "importing", i.name());
         importingNode.put(i.name(), _i);
       }
     }
@@ -160,12 +149,26 @@ public class RFCConnector implements OutboundConnectorFunction {
     if (request.changing() != null && request.changing().length > 0) {
       LOGGER.debug("received {} CHANGING", request.changing().length);
       for (Changing c : request.changing()) {
-        var _c = result.get(c.name()).getAsCollection().asList(HashMap.class);
+        Object _c = toResponseValue(result.get(c.name()), "changing", c.name());
         changingNode.put(c.name(), _c);
       }
     }
     finalResult.put("changing", changingNode);
 
     return finalResult;
+  }
+
+  //> tables are returned as lists, atomic values as strings, structures in their string form
+  private static Object toResponseValue(ResultElement resultItem, String kind, String name) {
+    if (resultItem.isResultCollection()) {
+      return resultItem.getAsCollection().asList(HashMap.class);
+    } else if (resultItem.isResultPrimitive()) {
+      return resultItem.getAsPrimitive().asString();
+    } else if (resultItem.isResultObject()) {
+      return resultItem.getAsObject().toString();
+    }
+    throw new ConnectorException(
+        ErrorCodes.REQUEST_SERIALIZATION_ERROR.name(),
+        "Unknown result type for " + kind + " parameter: " + name);
   }
 }
