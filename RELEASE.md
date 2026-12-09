@@ -34,9 +34,16 @@ A single release run publishes **both** connectors at the same version:
 | RFC | `.war` file + element templates JSON + `mtad.yaml.example` | GitHub Release (`rfc-X.Y.Z`) |
 | RFC | `scratch` image containing only the released WAR (for CVE scanning, not a supported runtime) | Internal GAR `europe-west1-docker.pkg.dev/team-infosec/camunda/sap-rfc-connector:X.Y.Z` |
 
+### Development snapshots
+
+`main` no longer deploys Maven snapshots to Artifactory. The scheduled `Release all artifacts`
+workflow still publishes the rolling `rfc-SNAPSHOT` and `odata-SNAPSHOT` GitHub prereleases, the
+OData `:SNAPSHOT` image to Docker Hub, and the RFC `:SNAPSHOT` scanner image to internal GAR.
+These are separate from numbered maintenance releases.
+
 ## Prerequisites
 
-1. **You are on the right release branch.** The workflow refuses to run on `main` or feature branches — it must be `release/X.Y` (e.g. `release/8.9`).
+1. **You are on the right release branch.** For a numbered release, use `release/X.Y` (e.g. `release/8.9`). Running on `main` publishes development snapshots instead.
 2. **The patch version has been bumped in a PR.** Before triggering a release, open a PR against the target release branch that increments the `<version>` in the root `pom.xml` (patch only — never touch major or minor). Merge it before proceeding.
 3. **CI is green.** Confirm that the latest commit on the release branch passes the `build-and-test` workflow.
 
