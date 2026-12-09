@@ -39,9 +39,9 @@ class RequestValidationTest {
             "rfm",
             "Z_X",
             new Exporting[] {new Exporting("A", "T", "1")},
-            new Importing[] {new Importing("B", "T")},
+            new Importing[] {new Importing("B", "T", null)},
             new Changing[] {new Changing("C", "T", "1")},
-            new Tables[] {new Tables("D", "T", null, null)});
+            new Tables[] {new Tables("D", "T", null, null, null)});
     assertThatCode(() -> runtimeDefault.validate(request)).doesNotThrowAnyException();
   }
 
@@ -62,7 +62,7 @@ class RequestValidationTest {
             null,
             null,
             null,
-            new Tables[] {new Tables("D", null, null, null)});
+            new Tables[] {new Tables("D", null, null, null, null)});
     assertThatThrownBy(() -> new CustomValidationProvider().validate(request))
         .isInstanceOf(ConnectorInputException.class);
   }

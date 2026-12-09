@@ -35,7 +35,7 @@ public class CustomValidationProviderTest {
             new Exporting[] {new Exporting("name", "type", "value")},
             null,
             null,
-            new Tables[] {new Tables("BAPIRET2", null, null, true)} //> with BAPIRET2
+            new Tables[] {new Tables("BAPIRET2", null, null, true, null)} //> with BAPIRET2
             ),
         // bapi - full
         new RFCConnectorRequest(
@@ -43,18 +43,18 @@ public class CustomValidationProviderTest {
             "bapi",
             "moduleName",
             new Exporting[] {new Exporting("name", "type", "value")},
-            new Importing[] {new Importing("name", "type")},
+            new Importing[] {new Importing("name", "type", null)},
             null,
-            new Tables[] {new Tables("name", "type", null, false)}),
+            new Tables[] {new Tables("name", "type", null, false, null)}),
         // rfm - full
         new RFCConnectorRequest(
             "rfm-full",
             "rfm",
             "moduleName",
             new Exporting[] {new Exporting("name", "type", "value")},
-            new Importing[] {new Importing("name", "type")},
+            new Importing[] {new Importing("name", "type", null)},
             new Changing[] {new Changing("name", "type", "value")},
-            new Tables[] {new Tables("name", "type", null, false)}),
+            new Tables[] {new Tables("name", "type", null, false, null)}),
         // bapi/rm - multiple exporting params with different types
         new RFCConnectorRequest(
             "bapi-rfm-multiple-exporting-params",
@@ -73,7 +73,7 @@ public class CustomValidationProviderTest {
             },
             null,
             null,
-            new Tables[] {new Tables("BAPIRET2", null, null, true)} //> with BAPIRET2
+            new Tables[] {new Tables("BAPIRET2", null, null, true, null)} //> with BAPIRET2
             ),
         // rfm - multiple importing params (type is ABAP type, relayed as string)
         new RFCConnectorRequest(
@@ -82,12 +82,12 @@ public class CustomValidationProviderTest {
             "moduleName",
             new Exporting[] {new Exporting("name", "type", "string")},
             new Importing[] {
-              new Importing("name", "type"),
-              new Importing("name", "foo-bar"),
-              new Importing("name", "FOOBAR")
+              new Importing("name", "type", null),
+              new Importing("name", "foo-bar", null),
+              new Importing("name", "FOOBAR", null)
             },
             null,
-            new Tables[] {new Tables("BAPIRET2", null, null, true)} //> with BAPIRET2
+            new Tables[] {new Tables("BAPIRET2", null, null, true, null)} //> with BAPIRET2
             ),
         // bapi/rfm - multiple changing params (type is ABAP type, relayed as string)
         new RFCConnectorRequest(
@@ -107,7 +107,7 @@ public class CustomValidationProviderTest {
               new Changing("name", "type", new Object()),
               new Changing("name", "type", new Object[0])
             },
-            new Tables[] {new Tables("BAPIRET2", null, null, true)} //> with BAPIRET2
+            new Tables[] {new Tables("BAPIRET2", null, null, true, null)} //> with BAPIRET2
             ),
         // bapi/rfm - multiple tables params, including RETURN table
         // type is ABAP type, relayed as string
@@ -119,9 +119,9 @@ public class CustomValidationProviderTest {
             null,
             null,
             new Tables[] {
-              new Tables("name", "type", null, false),
-              new Tables("name1", "type1", null, false),
-              new Tables("BAPIRET2", null, null, true)
+              new Tables("name", "type", null, false, null),
+              new Tables("name1", "type1", null, false, null),
+              new Tables("BAPIRET2", null, null, true, null)
             }));
   }
 
@@ -146,7 +146,7 @@ public class CustomValidationProviderTest {
             "bapi",
             "moduleName",
             null,
-            new Importing[] {new Importing(null, "type")},
+            new Importing[] {new Importing(null, "type", null)},
             null,
             null),
         // wrong format of changing param
@@ -166,6 +166,6 @@ public class CustomValidationProviderTest {
             null,
             null,
             null,
-            new Tables[] {new Tables("name", "type", null, true)}));
+            new Tables[] {new Tables("name", "type", null, true, null)}));
   }
 }
