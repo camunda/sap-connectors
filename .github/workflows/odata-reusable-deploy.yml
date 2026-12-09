@@ -38,7 +38,7 @@ jobs:
       contents: read
     steps:
       - name: checkout mtad.yaml.example
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: camunda/sap-connectors
           ref: ${{ env.camunda_release }}
@@ -73,7 +73,7 @@ jobs:
           cat yaml/mtad.yaml
 
       - name: Upload mtad.yaml
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: mtad
           path: yaml/mtad.yaml
@@ -88,7 +88,7 @@ jobs:
 
     steps:
       - name: download mtad.yaml
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
           name: mtad
       - name: deploy ${{inputs.connector_version}} to BTP

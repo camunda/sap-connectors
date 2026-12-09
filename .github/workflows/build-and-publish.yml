@@ -49,10 +49,10 @@ jobs:
       NEXT_SNAPSHOT_VERSION: ${{ steps.final_version.outputs.NEXT_SNAPSHOT_VERSION }}
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: set up jdk 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           java-version: '21'
           distribution: 'temurin'
@@ -144,20 +144,20 @@ jobs:
       # same GitHub App as backport-pr.yml: unlike GITHUB_TOKEN, its PRs trigger the required CI checks
       - name: Generate a GitHub token
         id: app-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         with:
           app-id: ${{ steps.vault-secrets.outputs.BACKPORT_GH_APP_ID }}
           private-key: ${{ steps.vault-secrets.outputs.BACKPORT_GH_APP_KEY }}
           permission-contents: write
           permission-pull-requests: write
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.ref_name }}
           token: ${{ steps.app-token.outputs.token }}
 
       - name: set up jdk 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           java-version: '21'
           distribution: 'temurin'
