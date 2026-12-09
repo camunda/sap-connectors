@@ -44,8 +44,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
       - name: Delete cluster
-        run: node scripts/manage_cluster.js -d ${{inputs.cluster_uuid}}
+        run: node scripts/manage_cluster.js -d "$CLUSTER_ID"
         env:
+          CLUSTER_ID: ${{ inputs.cluster_uuid }}
           CONSOLE_CLIENT_ID: ${{ steps.vault-secrets.outputs.CONSOLE_CLIENT_ID }}
           CONSOLE_CLIENT_SECRET: ${{ steps.vault-secrets.outputs.CONSOLE_CLIENT_SECRET }}
 

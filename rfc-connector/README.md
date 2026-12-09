@@ -27,6 +27,12 @@ So the Connector needs to be deployed as a `.war` Java application on Cloud Foun
     - don't change major or minor, as they indicate the Camunda 8 release association
       &rarr; `sap-rfc-connector-8.5.2` is the version for Camunda 8.5, and the connector version 2
 
+### RFC E2E credentials
+
+The RFC E2E workflow creates separate, temporary Camunda clients in its deploy and
+test jobs. It passes only cluster metadata between jobs and uses secure Cloud Foundry
+parameters for deployment; do not upload logs or descriptors containing credentials.
+
 ### Dependency management
 
 The RFC module imports Spring Boot's BOM rather than inheriting its parent. Its local
