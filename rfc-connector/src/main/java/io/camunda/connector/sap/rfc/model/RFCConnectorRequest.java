@@ -3,8 +3,10 @@ package io.camunda.connector.sap.rfc.model;
 import io.camunda.connector.generator.java.annotation.FeelMode;
 import io.camunda.connector.generator.java.annotation.TemplateProperty;
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.Pattern;
 
+// note: the regex constraints on the list parameters are element template constraints only
+// (checked by the Modeler). They must not be jakarta.validation @Pattern annotations: those only
+// apply to character sequences and make the runtime's default validator reject every request.
 public record RFCConnectorRequest(
     @TemplateProperty(
             label = "BTP destination name",
@@ -29,23 +31,30 @@ public record RFCConnectorRequest(
             description = "variables to send to the the module/BAPI",
             feel = FeelMode.optional,
             optional = true,
-            defaultValue = "=[{name:\"param\", type:\"type\", value:\"value\"}]")
-        @Pattern(
-            regexp =
-                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*,\\s*value\\s*:\\s*[^,{}]*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*,\\s*value\\s*:\\s*[^,{}]*\\}\\s*)*)?\\s*\\])?\\s*$",
-            message =
-                "must be an array list with each entry having 'name', 'type' and 'value' keys")
+            defaultValue = "=[{name:\"param\", type:\"type\", value:\"value\"}]",
+            constraints =
+                @TemplateProperty.PropertyConstraints(
+                    pattern =
+                        @TemplateProperty.Pattern(
+                            value =
+                                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*,\\s*value\\s*:\\s*[^,{}]*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*,\\s*value\\s*:\\s*[^,{}]*\\}\\s*)*)?\\s*\\])?\\s*$",
+                            message =
+                                "must be an array list with each entry having 'name', 'type' and 'value' keys")))
         Exporting[] exporting,
     @TemplateProperty(
             label = "importing parameter",
             description = "which variables the module/BAPI returns should be picked up",
             feel = FeelMode.optional,
             optional = true,
-            defaultValue = "=[{name:\"param\", type:\"type\"}]")
-        @Pattern(
-            regexp =
-                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*\\}\\s*)*)?\\s*\\])?\\s*$",
-            message = "must be an array list with each entry having 'name' and 'type' keys")
+            defaultValue = "=[{name:\"param\", type:\"type\"}]",
+            constraints =
+                @TemplateProperty.PropertyConstraints(
+                    pattern =
+                        @TemplateProperty.Pattern(
+                            value =
+                                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*\\}\\s*)*)?\\s*\\])?\\s*$",
+                            message =
+                                "must be an array list with each entry having 'name' and 'type' keys")))
         Importing[] importing,
     @TemplateProperty(
             label = "changing parameter",
@@ -55,13 +64,15 @@ public record RFCConnectorRequest(
             optional = true,
             defaultValue = "=[{name:\"param\", type:\"type\", value:\"value\"}]",
             condition =
-                @TemplateProperty.PropertyCondition(property = "moduleType", equals = "rfm"))
-        // TODO: test
-        @Pattern(
-            regexp =
-                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*(,\\s*value\\s*:\\s*[^,{}]*?)?\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*(,\\s*value\\s*:\\s*[^,{}]*?)?\\}\\s*)*)?\\s*\\])?\\s*$",
-            message =
-                "must be an array list with each entry having 'name', 'type' and (optional) 'value' keys")
+                @TemplateProperty.PropertyCondition(property = "moduleType", equals = "rfm"),
+            constraints =
+                @TemplateProperty.PropertyConstraints(
+                    pattern =
+                        @TemplateProperty.Pattern(
+                            value =
+                                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*(,\\s*value\\s*:\\s*[^,{}]*?)?\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*type\\s*:\\s*[^,{}]*(,\\s*value\\s*:\\s*[^,{}]*?)?\\}\\s*)*)?\\s*\\])?\\s*$",
+                            message =
+                                "must be an array list with each entry having 'name', 'type' and (optional) 'value' keys")))
         Changing[] changing,
     @TemplateProperty(
             label = "tables parameter",
@@ -71,10 +82,13 @@ public record RFCConnectorRequest(
             optional = true,
             type = TemplateProperty.PropertyType.String,
             defaultValue =
-                "=[{name:\"table\", type: \"some_type\"},{name:\"BAPIRET2\", isReturn:true}]")
-        @Pattern(
-            regexp =
-                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*(type\\s*:\\s*[^,{}]*|isReturn\\s*:\\s*true)\\s*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*(type\\s*:\\s*[^,{}]*|isReturn\\s*:\\s*true)\\s*\\}\\s*)*)?\\s*\\])?\\s*$",
-            message =
-                "must be an array list with each entry having 'name'; type and isReturn are mutually exclusive")
+                "=[{name:\"table\", type: \"some_type\"},{name:\"BAPIRET2\", isReturn:true}]",
+            constraints =
+                @TemplateProperty.PropertyConstraints(
+                    pattern =
+                        @TemplateProperty.Pattern(
+                            value =
+                                "^\\s*(=\\[\\s*(\\{\\s*name\\s*:\\s*[^,{}]*,\\s*(type\\s*:\\s*[^,{}]*|isReturn\\s*:\\s*true)\\s*\\}\\s*(,\\s*\\{\\s*name\\s*:\\s*[^,{}]*,\\s*(type\\s*:\\s*[^,{}]*|isReturn\\s*:\\s*true)\\s*\\}\\s*)*)?\\s*\\])?\\s*$",
+                            message =
+                                "must be an array list with each entry having 'name'; type and isReturn are mutually exclusive")))
         Tables[] tables) {}

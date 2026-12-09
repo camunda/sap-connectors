@@ -65,7 +65,8 @@ public class CustomValidationProvider implements ValidationProvider {
             new ValidationException("Tables array must contain only Table objects"));
       }
       if (!Arrays.stream(request.tables())
-          .allMatch(t -> t.name() != null && (t.type() != null || t.isReturn()))) {
+          .allMatch(
+              t -> t.name() != null && (t.type() != null || Boolean.TRUE.equals(t.isReturn())))) {
         throw new ConnectorInputException(
             new ValidationException(
                 "every entry of the tables parameter must have a name and type or a name and 'isReturn': true!"));
