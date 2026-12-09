@@ -6,8 +6,8 @@
  *   1. getOAuthToken
  *   2. selectChannelAndGeneration (includes parameter fetch + generation selection)
  *   3. createCluster (includes readiness polling)
- *   4. createClient (includes connection detail retries)
- *   5. printSummary (final JSON + exports already set)
+ *   4. Report non-secret cluster metadata
+ * Use -c <cluster_id> <prefix> to create a client in the job that needs it.
  */
 
 const fs = require('fs');
@@ -43,30 +43,23 @@ function fail(...args) {
 const TOKEN_ISSUER = `https://${LOGIN_HOST}/oauth/token`;
 
 // Write GitHub Actions outputs if GITHUB_OUTPUT is set
-function writeGithubOutput(clientId, clientSecret, clusterId, regionId) {
+function writeGithubOutput(outputs) {
     const githubOutput = process.env.GITHUB_OUTPUT;
     if (!githubOutput) return;
-
-    try {
-        if (!fs.existsSync(githubOutput) || !fs.statSync(githubOutput).isFile()) {
-            warn(`GITHUB_OUTPUT path not writable: ${githubOutput}`);
-            return;
+    for (const [name, value] of Object.entries(outputs)) {
+        if (typeof value !== 'string' || !value || /[\r\n]/.test(value)) {
+            throw new Error(`Invalid GitHub output: ${name}`);
         }
-
-        const outputs = [
-            `client-id=${clientId}`,
-            `client-secret=${clientSecret}`,
-            `cluster-id=${clusterId}`,
-            `region-id=${regionId}`
-        ].join('\n') + '\n';
-
-        fs.appendFileSync(githubOutput, outputs);
-        // Prevents secret from being logged in GitHub Actions
-        console.log("::add-mask::" + clientSecret);
-        ok('Wrote GitHub outputs (client-id, client-secret, cluster-id, region-id)');
-    } catch (error) {
-        warn(`Failed to write GitHub outputs: ${error.message}`);
     }
+    fs.appendFileSync(githubOutput, Object.entries(outputs).map(([name, value]) => `${name}=${value}\n`).join(''));
+}
+
+function writeClientOutput({ clientId, clientSecret }) {
+    if (!process.env.GITHUB_OUTPUT || typeof clientSecret !== 'string' || !clientSecret || /[\r\n]/.test(clientSecret)) {
+        throw new Error('Client provisioning requires GITHUB_OUTPUT and a valid client secret');
+    }
+    console.log(`::add-mask::${clientSecret.replace(/%/g, '%25')}`);
+    writeGithubOutput({ 'client-id': clientId, 'client-secret': clientSecret });
 }
 
 // ---------------- Step 1: OAuth Token ----------------
@@ -89,8 +82,7 @@ async function getOAuthToken() {
         });
 
         if (!response.ok) {
-            const errorText = await response.text();
-            fail(`Failed to obtain access token (${response.status}): ${errorText}`);
+            fail(`Failed to obtain access token (${response.status})`);
         }
 
         const data = await response.json();
@@ -216,16 +208,8 @@ async function createCluster(accessToken, selection) {
 
         const clusterId = data.clusterId;
         ok(`Cluster created id=${clusterId} (pending readiness)`);
-
-        // Publish the id right away so the undeploy job can delete the cluster
-        // even if the readiness polling below fails (the final output overrides this).
-        if (process.env.GITHUB_OUTPUT) {
-            try {
-                fs.appendFileSync(process.env.GITHUB_OUTPUT, `cluster-id=${clusterId}\n`);
-            } catch (error) {
-                warn(`Failed to write early cluster-id output: ${error.message}`);
-            }
-        }
+        // Make the ID available to cleanup if readiness polling fails.
+        writeGithubOutput({ 'cluster-id': clusterId });
 
         // Poll for readiness
         const startTime = Date.now();
@@ -283,7 +267,7 @@ async function createCluster(accessToken, selection) {
 }
 
 // Step 4: Create Client
-async function createClient(accessToken, clusterId) {
+async function createClient(accessToken, clusterId, prefix) {
     try {
         const response = await fetch(`${API_BASE_URL}/clusters/${clusterId}/clients`, {
             method: 'POST',
@@ -292,13 +276,12 @@ async function createClient(accessToken, clusterId) {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                clientName: `client-${CLUSTER_NAME}`
+                clientName: `${prefix}-client-${process.env.GITHUB_RUN_ID || 'local'}-${process.env.GITHUB_RUN_ATTEMPT || '1'}`
             })
         });
 
         if (!response.ok) {
-            const errorText = await response.text();
-            fail(`Client creation failed (${response.status}): ${errorText}`);
+            fail(`Client creation failed (${response.status})`);
         }
 
         const data = await response.json();
@@ -318,35 +301,32 @@ async function createClient(accessToken, clusterId) {
 }
 
 // Delete cluster by ID
-async function deleteCluster(accessToken, clusterId) {
+async function deleteCluster(accessToken, clusterId, wait = () => new Promise(resolve => setTimeout(resolve, 5000))) {
     log(`Deleting cluster id=${clusterId}`);
-
-    try {
-        const response = await fetch(`${API_BASE_URL}/clusters/${clusterId}`, {
-            method: 'DELETE',
-            headers: {
-                'Authorization': `Bearer ${accessToken}`
-            }
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            fail(`Cluster deletion failed (${response.status}): ${errorText}`);
-        }
-
-        ok(`Cluster deletion request sent for id=${clusterId}`);
-    } catch (error) {
-        fail(`Failed to delete cluster: ${error.message}`);
+    const url = `${API_BASE_URL}/clusters/${encodeURIComponent(clusterId)}`;
+    const headers = { 'Authorization': `Bearer ${accessToken}` };
+    const response = await fetch(url, { method: 'DELETE', headers });
+    if (!response.ok && response.status !== 404) {
+        throw new Error(`Cluster deletion failed (${response.status})`);
     }
+    for (let attempt = 0; attempt < 12; attempt++) {
+        const status = await fetch(url, { headers });
+        if (status.status === 404) return;
+        if (!status.ok) throw new Error(`Cannot verify cluster deletion (${status.status})`);
+        if (attempt < 11) await wait();
+    }
+    throw new Error(`Cluster ${clusterId} still exists after the deletion request`);
 }
 
 // Step 5: Print Summary
-function printSummary(accessToken, selection, clusterInfo, clientInfo) {
+function printSummary(selection, clusterInfo) {
     const { channelName, channelUuid, genName, genUuid, candidatesJson } = selection;
     const { clusterId, finalPlanName, regionIdentifier } = clusterInfo;
-    const { clientId, clientSecret } = clientInfo;
-    // This marks the clientSecret as a secret in GitHub Actions logs
-    writeGithubOutput(clientId, clientSecret, clusterId, regionIdentifier);
+    writeGithubOutput({
+        'cluster-id': clusterId,
+        'region-id': regionIdentifier,
+        'base-domain': BASE_HOSTNAME
+    });
 
     // Build final JSON
     const finalJson = {
@@ -367,35 +347,21 @@ function printSummary(accessToken, selection, clusterInfo, clientInfo) {
             region: selection.regionName,
             regionId: regionIdentifier
         },
-        client: {
-            id: clientId,
-            secret: clientSecret,
-            oauth: TOKEN_ISSUER
-        },
         candidateGenerations: candidatesJson
     };
 
     console.log(JSON.stringify(finalJson, null, 2));
-    ok('Cluster and client provisioning complete');
-    log(`Artifacts exported: cluster id=${clusterId}, client id=${clientId}`);
-}
-
-function dumpClientCredentials(outputPath, clientInfo, clusterInfo) {
-    if(fs.existsSync(outputPath)) {
-        warn(`File at ${outputPath} already exists. Overwriting.`);
-    }
-    fs.writeFileSync(outputPath, JSON.stringify({
-        clientId: clientInfo.clientId,
-        clientSecret: clientInfo.clientSecret,
-        clusterId: clusterInfo.clusterId,
-        regionId: clusterInfo.regionIdentifier,
-        baseDomain: BASE_HOSTNAME}));
-    ok(`Wrote client credentials to ${outputPath}`);
+    ok('Cluster provisioning complete');
 }
 
 // Main function
 async function main() {
     const args = process.argv.slice(2);
+    const [mode, clusterId, prefix] = args;
+    if (args.length && !((mode === '-c' && args.length === 3 && clusterId && prefix) ||
+        (mode === '-d' && args.length === 2 && clusterId))) {
+        fail('Usage: node manage_cluster.js [-c <cluster_id> <prefix> | -d <cluster_id>]');
+    }
 
     function requireEnv(varName) {
         if (!process.env[varName]) {
@@ -408,26 +374,23 @@ async function main() {
     const accessToken = await getOAuthToken();
 
     // Check for deletion flag
-    if (args[0] === '-d') {
-        if (!args[1]) {
-            fail('Cluster ID required when using -d flag. Usage: node manage_cluster.js -d <cluster_id>');
-        }
-        await deleteCluster(accessToken, args[1]);
+    if (mode === '-d') {
+        await deleteCluster(accessToken, clusterId);
         ok('Cluster deletion completed');
+        return;
+    }
+    if (mode === '-c') {
+        writeClientOutput(await createClient(accessToken, clusterId, prefix));
         return;
     }
 
     requireEnv('CAMUNDA_DESIRED_GENERATION');
     const selection = await selectChannelAndGeneration(accessToken);
     const clusterInfo = await createCluster(accessToken, selection);
-    const clientInfo = await createClient(accessToken, clusterInfo.clusterId);
-    if(args[0]) {
-        const outputPath = args[0];
-        dumpClientCredentials(outputPath, clientInfo, clusterInfo);
-    }
-
-    printSummary(accessToken, selection, clusterInfo, clientInfo);
+    printSummary(selection, clusterInfo);
 }
+
+module.exports = { createClient, deleteCluster, printSummary, writeClientOutput };
 
 // Run main function
 if (require.main === module) {
