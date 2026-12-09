@@ -38,8 +38,8 @@ public record RFCConnectorRequest(
                 @TemplateProperty.PropertyConstraints(
                     pattern =
                         @TemplateProperty.Pattern(
-                            value = RFCConnectorRequest.FEEL_LIST_PATTERN,
-                            message = RFCConnectorRequest.FEEL_LIST_MESSAGE)))
+                            value = RFCConnectorRequest.FEEL_EXPRESSION_PATTERN,
+                            message = RFCConnectorRequest.VALUE_LIST_MESSAGE)))
         Exporting[] exporting,
     @TemplateProperty(
             label = "importing parameter",
@@ -52,8 +52,8 @@ public record RFCConnectorRequest(
                 @TemplateProperty.PropertyConstraints(
                     pattern =
                         @TemplateProperty.Pattern(
-                            value = RFCConnectorRequest.FEEL_LIST_PATTERN,
-                            message = RFCConnectorRequest.FEEL_LIST_MESSAGE)))
+                            value = RFCConnectorRequest.FEEL_EXPRESSION_PATTERN,
+                            message = RFCConnectorRequest.IMPORTING_LIST_MESSAGE)))
         Importing[] importing,
     @TemplateProperty(
             label = "changing parameter",
@@ -68,8 +68,8 @@ public record RFCConnectorRequest(
                 @TemplateProperty.PropertyConstraints(
                     pattern =
                         @TemplateProperty.Pattern(
-                            value = RFCConnectorRequest.FEEL_LIST_PATTERN,
-                            message = RFCConnectorRequest.FEEL_LIST_MESSAGE)))
+                            value = RFCConnectorRequest.FEEL_EXPRESSION_PATTERN,
+                            message = RFCConnectorRequest.VALUE_LIST_MESSAGE)))
         Changing[] changing,
     @TemplateProperty(
             label = "tables parameter",
@@ -84,13 +84,24 @@ public record RFCConnectorRequest(
                 @TemplateProperty.PropertyConstraints(
                     pattern =
                         @TemplateProperty.Pattern(
-                            value = RFCConnectorRequest.FEEL_LIST_PATTERN,
-                            message = RFCConnectorRequest.FEEL_LIST_MESSAGE)))
+                            value = RFCConnectorRequest.FEEL_EXPRESSION_PATTERN,
+                            message = RFCConnectorRequest.TABLES_LIST_MESSAGE)))
         Tables[] tables) {
 
-  /** Empty, or a FEEL list literal. Entries may nest contexts and lists (structures, tables). */
-  static final String FEEL_LIST_PATTERN = "^\\s*(=\\[[\\s\\S]*\\])?\\s*$";
+  /**
+   * Empty, or any FEEL expression (a list literal, a variable, a function call, ...). The Modeler
+   * cannot evaluate the expression, so it only checks for the leading '='; the entries of the
+   * resulting list are validated by the connector.
+   */
+  static final String FEEL_EXPRESSION_PATTERN = "^\\s*(=[\\s\\S]+)?\\s*$";
 
-  static final String FEEL_LIST_MESSAGE =
-      "must be a FEEL list expression, e.g. =[{name:\"param\", type:\"type\"}]";
+  /** exporting and changing */
+  static final String VALUE_LIST_MESSAGE =
+      "must be a FEEL expression resulting in a list, e.g. =[{name:\"param\", type:\"type\", value:\"value\"}]";
+
+  static final String IMPORTING_LIST_MESSAGE =
+      "must be a FEEL expression resulting in a list, e.g. =[{name:\"param\", type:\"type\"}]";
+
+  static final String TABLES_LIST_MESSAGE =
+      "must be a FEEL expression resulting in a list, e.g. =[{name:\"table\", type:\"type\", rows:[{FIELD:\"value\"}]}]";
 }

@@ -94,8 +94,8 @@
     "constraints" : {
       "notEmpty" : false,
       "pattern" : {
-        "value" : "^\\s*(=\\[[\\s\\S]*\\])?\\s*$",
-        "message" : "must be a FEEL list expression, e.g. =[{name:\"param\", type:\"type\"}]"
+        "value" : "^\\s*(=[\\s\\S]+)?\\s*$",
+        "message" : "must be a FEEL expression resulting in a list, e.g. =[{name:\"param\", type:\"type\", value:\"value\"}]"
       }
     },
     "feel" : "optional",
@@ -114,8 +114,8 @@
     "constraints" : {
       "notEmpty" : false,
       "pattern" : {
-        "value" : "^\\s*(=\\[[\\s\\S]*\\])?\\s*$",
-        "message" : "must be a FEEL list expression, e.g. =[{name:\"param\", type:\"type\"}]"
+        "value" : "^\\s*(=[\\s\\S]+)?\\s*$",
+        "message" : "must be a FEEL expression resulting in a list, e.g. =[{name:\"param\", type:\"type\"}]"
       }
     },
     "feel" : "optional",
@@ -134,8 +134,8 @@
     "constraints" : {
       "notEmpty" : false,
       "pattern" : {
-        "value" : "^\\s*(=\\[[\\s\\S]*\\])?\\s*$",
-        "message" : "must be a FEEL list expression, e.g. =[{name:\"param\", type:\"type\"}]"
+        "value" : "^\\s*(=[\\s\\S]+)?\\s*$",
+        "message" : "must be a FEEL expression resulting in a list, e.g. =[{name:\"param\", type:\"type\", value:\"value\"}]"
       }
     },
     "feel" : "optional",
@@ -159,8 +159,8 @@
     "constraints" : {
       "notEmpty" : false,
       "pattern" : {
-        "value" : "^\\s*(=\\[[\\s\\S]*\\])?\\s*$",
-        "message" : "must be a FEEL list expression, e.g. =[{name:\"param\", type:\"type\"}]"
+        "value" : "^\\s*(=[\\s\\S]+)?\\s*$",
+        "message" : "must be a FEEL expression resulting in a list, e.g. =[{name:\"table\", type:\"type\", rows:[{FIELD:\"value\"}]}]"
       }
     },
     "feel" : "optional",
