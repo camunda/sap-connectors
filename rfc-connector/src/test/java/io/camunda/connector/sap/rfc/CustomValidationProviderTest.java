@@ -139,6 +139,15 @@ public class CustomValidationProviderTest {
 
   private static Stream<RFCConnectorRequest> provideInvalidRequests() {
     return Stream.of(
+        // importing RETURN flagged as return together with a return table: both map to "RETURN"
+        new RFCConnectorRequest(
+            "destination",
+            "bapi",
+            "moduleName",
+            null,
+            new Importing[] {new Importing("RETURN", "BAPIRETURN1", true)},
+            null,
+            new Tables[] {new Tables("BAPIRET2", null, null, true, null)}),
         // rows together with isReturn
         new RFCConnectorRequest(
             "destination",

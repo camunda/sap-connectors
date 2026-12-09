@@ -99,5 +99,16 @@ public class CustomValidationProvider implements ValidationProvider {
         }
       }
     }
+
+    //> both end up as the SDK parameter "RETURN", one would silently replace the other
+    if (request.importing() != null
+        && request.tables() != null
+        && Arrays.stream(request.importing())
+            .anyMatch(i -> "RETURN".equals(i.name()) && Boolean.TRUE.equals(i.isReturn()))
+        && Arrays.stream(request.tables()).anyMatch(t -> Boolean.TRUE.equals(t.isReturn()))) {
+      throw new ConnectorInputException(
+          new ValidationException(
+              "importing parameter 'RETURN' and a tables entry with 'isReturn': true cannot be combined"));
+    }
   }
 }
