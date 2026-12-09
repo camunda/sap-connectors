@@ -21,10 +21,10 @@
     <version.spring-boot-starter-camunda-connectors>${version.camunda}</version.spring-boot-starter-camunda-connectors>
     <version.netty>4.1.139.Final</version.netty>
     <!-- CVE-2026-101356, CVE-2026-101296, CVE-2026-103119, CVE-2026-88041, CVE-2026-93446, CVE-2026-74048 -->
-    <version.tomcat>10.1.61</version.tomcat>
-    <version.commons-lang3>3.20.0</version.commons-lang3>
+    <version.tomcat>10.1.62</version.tomcat>
+    <version.commons-lang3>3.22.0</version.commons-lang3>
     <version.log4j>2.25.5</version.log4j>
-    <version.logback>1.6.5</version.logback>
+    <version.logback>1.6.8</version.logback>
     <version.org-json>20260814</version.org-json>
     <version.micrometer>1.16.8</version.micrometer>
     <version.prometheus-metrics>1.4.3</version.prometheus-metrics>
@@ -180,7 +180,7 @@
     <dependency>
       <groupId>org.apache.httpcomponents.client5</groupId>
       <artifactId>httpclient5</artifactId>
-      <version>5.6.4</version>
+      <version>5.6.5</version>
       <scope>compile</scope>
     </dependency>
     <dependency>
