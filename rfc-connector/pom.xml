@@ -17,12 +17,13 @@
   <description>Camunda RFC protocol outbound Connector</description>
 
   <properties>
-    <version.spring-boot>4.1.1</version.spring-boot>
-    <version.logback>1.6.5</version.logback>
+    <version.spring-boot>4.2.0</version.spring-boot>
+    <version.logback>1.6.8</version.logback>
+    <version.janino>3.1.12</version.janino>
     <version.tomcat>11.0.27</version.tomcat>
-    <version.netty>4.2.18.Final</version.netty>
-    <version.netty-tcnative>2.0.84.Final</version.netty-tcnative>
-    <version.jackson3>3.1.8</version.jackson3>
+    <version.netty>4.2.21.Final</version.netty>
+    <version.netty-tcnative>2.0.85.Final</version.netty-tcnative>
+    <version.jackson3>3.3.0</version.jackson3>
     <version.guava>33.7.2-jre</version.guava>
     <version.java-jwt>4.6.2</version.java-jwt>
     <plugin.version.maven-exec-plugin>3.6.4</plugin.version.maven-exec-plugin>
@@ -79,7 +80,7 @@
       <dependency>
         <groupId>org.apache.commons</groupId>
         <artifactId>commons-lang3</artifactId>
-        <version>3.18.0</version>
+        <version>3.22.0</version>
         <scope>provided</scope>
       </dependency>
       <dependency>
@@ -91,7 +92,7 @@
       <dependency>
         <groupId>org.hibernate.validator</groupId>
         <artifactId>hibernate-validator</artifactId>
-        <version>9.1.5.Final</version>
+        <version>9.2.0.Final</version>
       </dependency>
 
       <!-- SAP BTP cf related artifacts -->
@@ -157,7 +158,7 @@
     <dependency>
       <groupId>org.apache.httpcomponents.client5</groupId>
       <artifactId>httpclient5</artifactId>
-      <version>5.6.4</version>
+      <version>5.6.5</version>
       <scope>compile</scope>
     </dependency>
     <dependency>
@@ -252,9 +253,11 @@
       <artifactId>micrometer-registry-prometheus</artifactId>
     </dependency>
 
+    <!-- Spring Boot 4.2 no longer manages Janino. -->
     <dependency>
       <groupId>org.codehaus.janino</groupId>
       <artifactId>janino</artifactId>
+      <version>${version.janino}</version>
     </dependency>
 
     <!-- Element template generator annotations (compile-time only) -->
