@@ -1,0 +1,64 @@
+name: Verify 8.8 release candidates
+description: Package and verify the numeric OData image and RFC WAR on this runner.
+inputs:
+  final-version:
+    description: Expected numeric version for a release, or empty for PR verification.
+    default: ''
+outputs:
+  version:
+    description: Numeric candidate version.
+    value: ${{ steps.package.outputs.version }}
+  odata-digest:
+    description: Verified OData manifest digest.
+    value: ${{ steps.odata.outputs.digest }}
+  rfc-sha256:
+    description: Verified RFC WAR SHA-256.
+    value: ${{ steps.rfc.outputs.sha256 }}
+runs:
+  using: composite
+  steps:
+    - name: Build numeric-version candidates
+      id: package
+      shell: bash
+      env:
+        FINAL_VERSION: ${{ inputs.final-version }}
+      run: |
+        snapshot="$(mvn -B -N -ntp -q help:evaluate -Dexpression=project.version -DforceStdout)"
+        if [[ ! "$snapshot" =~ ^8\.8\.[0-9]+-SNAPSHOT$ ]]; then
+          echo "::error::Expected an 8.8 patch snapshot, got '$snapshot'"
+          exit 1
+        fi
+        version="${snapshot%-SNAPSHOT}"
+        if [[ -n "$FINAL_VERSION" && "$FINAL_VERSION" != "$version" ]]; then
+          echo "::error::Expected release version '$version', got '$FINAL_VERSION'"
+          exit 1
+        fi
+        base="$(mvn -B -N -ntp -q help:evaluate -Dexpression=version.camunda -DforceStdout)"
+        mvn -B -N -ntp versions:set -DnewVersion="$version" -DgenerateBackupPoms=false
+        mvn -B -ntp -PcheckFormat clean package -DskipTests
+        printf 'version=%s\nbase=%s\n' "$version" "$base" >> "$GITHUB_OUTPUT"
+
+    - name: Verify the packaged RFC WAR on the runner
+      id: rfc
+      shell: bash
+      env:
+        VERSION: ${{ steps.package.outputs.version }}
+      run: |
+        war="rfc-connector/target/rfc-$VERSION.war"
+        expected="$(sha256sum "$war")"
+        bash scripts/test-rfc-runtime.sh "$war" "${expected%% *}"
+        echo "sha256=${expected%% *}" >> "$GITHUB_OUTPUT"
+
+    - name: Install Skopeo
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y skopeo
+
+    - uses: docker/setup-buildx-action@v4
+
+    - name: Verify the exact locally built OData image
+      id: odata
+      shell: bash
+      env:
+        VERSION: ${{ steps.package.outputs.version }}
+        BASE_VERSION: ${{ steps.package.outputs.base }}
+      run: bash scripts/test-odata-candidate.sh "$VERSION" "$BASE_VERSION" "$RUNNER_TEMP/odata.oci"

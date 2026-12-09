@@ -9,6 +9,11 @@ on:
           The patch number must match the patch component of the version in pom.xml,
           e.g. input "5" for "8.6.5-SNAPSHOT".
         required: true
+      distribution-approved:
+        description: Confirm approval to distribute the packaged dependencies to the release destinations.
+        type: boolean
+        default: false
+        required: true
 
 # one release per branch at a time: a second dispatch waits for the running one instead of racing it
 concurrency:
@@ -21,16 +26,18 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Validate branch name has release/ prefix
+      - name: Validate branch and distribution approval
         env:
-          BRANCH_NAME: ${{ github.ref_name }}
+          DISTRIBUTION_APPROVED: ${{ inputs.distribution-approved }}
         run: |
-          if [[ ! "$BRANCH_NAME" =~ ^release/ ]]; then
-            echo "Error: This workflow can only be run on branches with 'release/' prefix."
-            echo "Current branch: $BRANCH_NAME"
+          if [[ "$GITHUB_REF" != refs/heads/release/8.8 ]]; then
+            echo "::error::This workflow can only be run on release/8.8 (got $GITHUB_REF)."
             exit 1
           fi
-          echo "Branch validation passed: $BRANCH_NAME"
+          if [[ "$DISTRIBUTION_APPROVED" != true ]]; then
+            echo "::error::Release distribution approval has not been confirmed."
+            exit 1
+          fi
 
   build-final-version:
     needs: validate-branch
@@ -72,37 +79,50 @@ jobs:
           RELEASE_TAGS=$(git ls-remote --tags origin "refs/tags/odata-${FINAL_VERSION}" "refs/tags/rfc-${FINAL_VERSION}")
           if [[ -n "$RELEASE_TAGS" ]]; then
             echo "::error::${FINAL_VERSION} is already (at least partially) released: a release tag exists." \
-              "To finish a release that failed partway, use \"Re-run failed jobs\" on its run;" \
-              "otherwise merge the PR that advances pom.xml to ${NEXT_SNAPSHOT_VERSION} first."
+              "See the release guide for partial releases, or advance pom.xml to ${NEXT_SNAPSHOT_VERSION} after a successful release."
             exit 1
           fi
           echo "FINAL_VERSION=${FINAL_VERSION}" >> "$GITHUB_OUTPUT"
           echo "NEXT_SNAPSHOT_VERSION=${NEXT_SNAPSHOT_VERSION}" >> "$GITHUB_OUTPUT"
 
-  odata-release:
+  odata-tests:
     needs: build-final-version
     permissions:
-      contents: write   # required by odata-build-and-publish.yml's gh_release job
-      id-token: write   # required by odata-build-and-publish.yml for the Vault JWT login
-    uses: ./.github/workflows/odata-build-and-publish.yml
-    secrets: inherit
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/odata-reusable-build-and-test.yml
     with:
-      final_version: ${{ needs.build-final-version.outputs.FINAL_VERSION }}
+      java-version: '21'
+      distribution: temurin
+      maven-options: '-PcheckFormat package'
+    secrets: inherit
 
-  rfc-release:
+  rfc-tests:
     needs: build-final-version
     permissions:
-      contents: write   # required by rfc-build-and-publish.yml to publish the GitHub release
-      id-token: write   # required by rfc-build-and-publish.yml for OIDC auth against Google Artifact Registry
-    uses:  ./.github/workflows/rfc-build-and-publish.yml
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/rfc-reusable-unit-test.yml
+    with:
+      java-version: '21'
+      distribution: temurin
+      maven-options: '-PcheckFormat'
     secrets: inherit
+
+  publish-candidates:
+    needs: [build-final-version, odata-tests, rfc-tests]
+    permissions:
+      contents: write   # GitHub Releases
+      id-token: write   # Maven mirror, Docker Hub and scanner credentials
+    uses: ./.github/workflows/rfc-build-and-publish.yml
     with:
       final_version: ${{ needs.build-final-version.outputs.FINAL_VERSION }}
+    secrets: inherit
 
   # Opens a version-only PR that advances the branch to the next patch -SNAPSHOT once both connectors are released.
   # The PR is not merged automatically.
   next-development-version:
-    needs: [ build-final-version, odata-release, rfc-release ]
+    needs: [build-final-version, publish-candidates]
     runs-on: ubuntu-latest
     permissions:
       id-token: write # Vault JWT login; GitHub App token below handles push/PR

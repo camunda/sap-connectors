@@ -89,23 +89,4 @@ docker build -t camunda/sap-odata-connector/cap-bookshop odata-connector/cap-boo
 
 ## Release cutting
 
-&rarr; will always
-- publish a docker image
-- do a GH release
-
-### rolling 8.x release
-:warning: GH releases is only done upon changes to `pom.xml` in a push to a `release/8.x` branch.
-- adjust version in `/src/pom.xml` (minor version)
-- generate the connector template w/ the respective maven task
-- push changes to `release/8.x` branch
-
-### new 8.x release
-- create release branch: `release/8.x`
-- adjust version in `/src/pom.xml`
-- in `.github/workflows/build-and-publish.yml`:
-    - adjust `on.push.branches` to the release branch
-    - adjust `CAMUNDA_CONNECTORS_VERSION`
-- in `.github/workflows/build-and-test.yml`:
-    - adjust `on.pull_request.branches` to the release branch
-- adjust secrets in both GH secrets to point to the target 8.x cluster
-- adjust `secrets.C8x_...` in `.github/**/*.yml` to point the target cluster version
+See [Releasing 8.8](../README.md#releasing-88) for the manual release workflow.

@@ -1,0 +1,60 @@
+name: Test 8.8 release candidates
+
+on:
+  pull_request:
+    branches: ['release/8.8']
+
+permissions:
+  contents: read
+
+jobs:
+  test-release-publisher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Test draft release recovery without publishing
+        run: node --test scripts/publish-github-release.test.mjs
+
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - name: Configure Maven read mirror
+        uses: ./.github/actions/setup-nes-maven
+        with:
+          vault-url: ${{ secrets.VAULT_ADDR }}
+          vault-role: ${{ secrets.VAULT_JWT_ROLE }}
+          vault-path: ${{ secrets.VAULT_JWT_PATH }}
+          vault-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
+      - name: Verify numeric release candidates
+        id: candidates
+        uses: ./.github/actions/verify-release-candidates
+
+      - name: Exercise image promotion and retry in a disposable registry
+        env:
+          VERSION: ${{ steps.candidates.outputs.version }}
+          EXPECTED_DIGEST: ${{ steps.candidates.outputs.odata-digest }}
+        run: |
+          registry="$(docker run -d -p 127.0.0.1::5000 registry:3)"
+          trap 'docker rm -f "$registry" >/dev/null' EXIT
+          address="$(docker port "$registry" 5000/tcp)"
+          curl -fsS --retry 5 --retry-connrefused --max-time 5 "http://$address/v2/" >/dev/null
+          image="$address/odata:$VERSION"
+          bash scripts/publish-odata-candidate.sh "$RUNNER_TEMP/odata.oci" "$EXPECTED_DIGEST" "$image"
+          bash scripts/publish-odata-candidate.sh "$RUNNER_TEMP/odata.oci" "$EXPECTED_DIGEST" "$image"
