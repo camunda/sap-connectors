@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.camunda.connector.api.error.ConnectorInputException;
 import io.camunda.connector.sap.rfc.model.*;
 import io.camunda.connector.sap.rfc.model.validator.CustomValidationProvider;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -27,6 +30,15 @@ public class CustomValidationProviderTest {
 
   private static Stream<RFCConnectorRequest> provideValidRequests() {
     return Stream.of(
+        // structure and table input, importing return parameter
+        new RFCConnectorRequest(
+            "structure-and-table-input",
+            "rfm",
+            "moduleName",
+            new Exporting[] {new Exporting("S", "TYPE", Map.of("A", "1"))},
+            new Importing[] {new Importing("RETURN", "BAPIRETURN1", true)},
+            null,
+            new Tables[] {new Tables("T1", "TYPE", null, null, List.of(Map.of("A", "1")))}),
         // bapi - minimal
         new RFCConnectorRequest(
             "bapi-minimal",
@@ -127,6 +139,26 @@ public class CustomValidationProviderTest {
 
   private static Stream<RFCConnectorRequest> provideInvalidRequests() {
     return Stream.of(
+        // rows together with isReturn
+        new RFCConnectorRequest(
+            "destination",
+            "bapi",
+            "moduleName",
+            null,
+            null,
+            null,
+            new Tables[] {new Tables("BAPIRET2", null, null, true, List.of(Map.of("A", "1")))}),
+        // empty (null) row
+        new RFCConnectorRequest(
+            "destination",
+            "bapi",
+            "moduleName",
+            null,
+            null,
+            null,
+            new Tables[] {
+              new Tables("T1", "TYPE", null, null, Arrays.asList((Map<String, Object>) null))
+            }),
         // empty destination
         new RFCConnectorRequest(null, "bapi", "moduleName", null, null, null, null),
         // empty module name

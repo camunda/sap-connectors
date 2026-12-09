@@ -3,6 +3,7 @@ package io.camunda.connector.sap.rfc.model.validator;
 import io.camunda.connector.api.error.ConnectorInputException;
 import io.camunda.connector.api.validation.ValidationProvider;
 import io.camunda.connector.sap.rfc.model.RFCConnectorRequest;
+import io.camunda.connector.sap.rfc.model.Tables;
 import jakarta.validation.ValidationException;
 import java.util.Arrays;
 import java.util.Objects;
@@ -77,6 +78,22 @@ public class CustomValidationProvider implements ValidationProvider {
         throw new ConnectorInputException(
             new ValidationException(
                 "tables parameter can either have a name and type or a name and 'isReturn': true!"));
+      }
+      for (Tables t : request.tables()) {
+        if (t.rows() == null) {
+          continue;
+        }
+        if (Boolean.TRUE.equals(t.isReturn())) {
+          throw new ConnectorInputException(
+              new ValidationException(
+                  "tables entry '"
+                      + t.name()
+                      + "' cannot have 'rows' together with 'isReturn': true"));
+        }
+        if (!t.rows().stream().allMatch(Objects::nonNull)) {
+          throw new ConnectorInputException(
+              new ValidationException("tables entry '" + t.name() + "' contains an empty row"));
+        }
       }
     }
   }
