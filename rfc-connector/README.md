@@ -27,3 +27,6 @@ So the Connector needs to be deployed as a `.war` Java application on Cloud Foun
     - don't change major or minor, as they indicate the Camunda 8 release association
       &rarr; `sap-rfc-connector-8.5.2` is the version for Camunda 8.5, and the connector version 2
 
+The RFC WAR pins Spring Boot and its runtime overrides to match the Camunda Connectors
+version selected in the parent POM. Keep the SAP BTP dependency scopes when updating
+these pins. Janino is pinned explicitly because the Spring Boot 4.2 BOM no longer manages it.
