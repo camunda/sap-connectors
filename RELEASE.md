@@ -36,14 +36,41 @@ A single release run publishes **both** connectors at the same version:
 
 ### Development snapshots
 
-`main` no longer deploys Maven snapshots to Artifactory. The scheduled `Release all artifacts`
-workflow still publishes the rolling `rfc-SNAPSHOT` and `odata-SNAPSHOT` GitHub prereleases, the
-OData `:SNAPSHOT` image to Docker Hub, and the RFC `:SNAPSHOT` scanner image to internal GAR.
-These are separate from numbered maintenance releases.
+`main` no longer deploys Maven snapshots to Artifactory. The rolling `rfc-SNAPSHOT` and
+`odata-SNAPSHOT` GitHub prereleases, Docker Hub OData `:SNAPSHOT` and internal GAR RFC
+`:SNAPSHOT` are separate from numbered maintenance releases.
+
+### Nightly security scans
+
+**Nightly SAP build and Snyk scan** runs at 07:00 UTC or can be dispatched from `main`.
+It checks out the current head of `main`, `release/8.10`, `release/8.9` and `release/8.8`
+independently and records each commit in its GitHub Actions job summary. It builds an
+amd64 OData image locally from that branch's Dockerfile and `version.camunda`, and
+scans the dependency JARs under `WEB-INF/lib` and `WEB-INF/lib-provided` in the packaged
+RFC WAR. Maintenance candidates use numeric versions for packaging only; POMs are not
+pushed. Add supported branches to the matrix in `.github/workflows/nightly-build-and-scan.yml`,
+with the matching JDK and Maven read access if needed. Emergency-only branches are not scanned.
+
+Set `SAP_NIGHTLY_SNYK_ORG` and `SAP_NIGHTLY_SNYK_VAULT_PATH` to the approved SAP Snyk
+organization and Vault KV path. The existing GitHub OIDC role must be authorized to read
+the `SNYK_TOKEN` field at that path; 8.8 also needs the existing NES mirror access.
+
+Look for the job summary with the commit, local OData image ID, RFC WAR SHA-256 and
+counts of unique high/critical security issues, excluding license issues. Findings
+do not fail a successful scan; an incomplete scan or scanner error does. No connector
+artifacts are published. The public repository does not retain full reports: an approved
+private report location and ticket export are still required.
+
+Keep the `Release all artifacts` rolling publication on until all four branches have
+completed both scans, the private report and ticket export are available, and InfoSec
+and other users confirm that they no longer need the rolling tags. Then set
+`SAP_DISABLE_ROLLING_SNAPSHOTS=true` to skip scheduled and manual rolling publication
+from `main`. Unset it to roll back. The flag does not delete existing tags or affect
+numbered releases.
 
 ## Prerequisites
 
-1. **You are on the right release branch.** For a numbered release, use `release/X.Y` (e.g. `release/8.9`). Running on `main` publishes development snapshots instead.
+1. **You are on the right release branch.** For a numbered release, use `release/X.Y` (e.g. `release/8.9`), never `main`.
 2. **The patch version has been bumped in a PR.** Before triggering a release, open a PR against the target release branch that increments the `<version>` in the root `pom.xml` (patch only — never touch major or minor). Merge it before proceeding.
 3. **CI is green.** Confirm that the latest commit on the release branch passes the `build-and-test` workflow.
 

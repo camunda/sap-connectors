@@ -1,0 +1,118 @@
+name: Nightly SAP build and Snyk scan
+
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-sap-scan-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: github.repository == 'camunda/sap-connectors' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - branch: main
+            java: '25'
+          - branch: release/8.10
+            java: '25'
+          - branch: release/8.9
+            java: '25'
+          - branch: release/8.8
+            java: '21'
+    name: Scan ${{ matrix.branch }}
+
+    steps:
+      - name: Check scanner configuration
+        env:
+          VAULT_SECRET: ${{ vars.SAP_NIGHTLY_SNYK_VAULT_PATH }}
+          SNYK_ORG: ${{ vars.SAP_NIGHTLY_SNYK_ORG }}
+        run: |
+          if [[ ! "$VAULT_SECRET" =~ ^secret/data/[a-zA-Z0-9_/.-]+$ || ! "$SNYK_ORG" =~ ^[a-zA-Z0-9-]+$ ]]; then
+            echo "::error::Configure the approved SAP Snyk Vault path and organization before running this workflow."
+            exit 1
+          fi
+
+      - name: Check out scan tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: tooling
+
+      - name: Check out branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/${{ matrix.branch }}
+          persist-credentials: false
+          path: source
+
+      - name: Record source
+        working-directory: source
+        env:
+          SOURCE_BRANCH: ${{ matrix.branch }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          printf "### \`%s\` at \`%s\`\n\n" "$SOURCE_BRANCH" "$sha" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Configure read-only NES Maven mirror
+        if: matrix.branch == 'release/8.8'
+        uses: ./source/.github/actions/setup-nes-maven
+        with:
+          vault-url: ${{ secrets.VAULT_ADDR }}
+          vault-role: ${{ secrets.VAULT_JWT_ROLE }}
+          vault-path: ${{ secrets.VAULT_JWT_PATH }}
+          vault-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
+      - name: Package RFC WAR and load OData image locally
+        id: package
+        working-directory: source
+        env:
+          SOURCE_BRANCH: ${{ matrix.branch }}
+        run: bash ../tooling/scripts/build-nightly-candidates.sh "$SOURCE_BRANCH"
+
+      - name: Install pinned Snyk CLI
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/snyk/cli/releases/download/v1.1309.1/snyk-linux \
+            --output "$RUNNER_TEMP/snyk"
+          echo "728976a87371c5c631bd51a2d6f7d8dfcdcb59033cb020894c2ea85acb498d15  $RUNNER_TEMP/snyk" | sha256sum --check
+          chmod 0700 "$RUNNER_TEMP/snyk"
+
+      - name: Read approved SAP Snyk token
+        id: snyk-auth
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
+        with:
+          url: ${{ secrets.VAULT_ADDR }}
+          method: jwt
+          path: ${{ secrets.VAULT_JWT_PATH }}
+          role: ${{ secrets.VAULT_JWT_ROLE }}
+          jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+          exportEnv: false
+          secrets: ${{ vars.SAP_NIGHTLY_SNYK_VAULT_PATH }} SNYK_TOKEN;
+
+      - name: Scan local candidates
+        working-directory: source
+        env:
+          SNYK_TOKEN: ${{ steps.snyk-auth.outputs.SNYK_TOKEN }}
+          SNYK_ORG: ${{ vars.SAP_NIGHTLY_SNYK_ORG }}
+          RFC_WAR: ${{ steps.package.outputs.war }}
+        run: |
+          test -n "$SNYK_TOKEN" || { echo "::error::Vault did not return a Snyk token."; exit 1; }
+          python3 ../tooling/scripts/scan-nightly-candidates.py "$RUNNER_TEMP/snyk" "$RFC_WAR"

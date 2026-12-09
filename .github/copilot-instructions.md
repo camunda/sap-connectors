@@ -157,6 +157,7 @@ Key dependencies include:
 
 ### General Workflows
 - `build-and-test.yml` - Build and test on PRs
+- `nightly-build-and-scan.yml` - Build and scan the supported branch heads without publishing connectors
 - `pre-commit.yml` - Pre-commit hooks validation
 - `backport-pr.yml` - Automated backporting
 
