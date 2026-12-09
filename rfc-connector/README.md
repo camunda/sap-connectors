@@ -43,6 +43,8 @@ Keep the existing provided scopes for Tomcat, Commons Lang, and Logback when upd
 these families, and verify both the effective dependency tree and `WEB-INF/lib-provided`
 in the executable WAR. The buildpack supplies the cloud-profile JSON logging encoder;
 the local profile uses Spring Boot's console configuration, without Janino conditionals.
+Spring Boot 4.2 no longer manages Janino, so the RFC module pins it explicitly,
+as Camunda Connectors does on its 8.10 line.
 
 Connector runtime 8.10.4 resolves the stable client/gateway 8.10.8 (it was 8.10.5
 with runtime 8.10.2, and the earlier transitive 8.10.0-rc1 client before that). It
