@@ -14,7 +14,11 @@ concurrency:
 
 jobs:
   scan:
-    if: github.repository == 'camunda/sap-connectors' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'camunda/sap-connectors' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && vars.SAP_ENABLE_NIGHTLY_SCANS == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -71,7 +75,7 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
 
-      - name: Configure read-only NES Maven mirror
+      - name: Configure NES Maven mirror
         if: matrix.branch == 'release/8.8'
         uses: ./source/.github/actions/setup-nes-maven
         with:

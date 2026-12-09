@@ -42,7 +42,7 @@ A single release run publishes **both** connectors at the same version:
 
 ### Nightly security scans
 
-**Nightly SAP build and Snyk scan** runs at 07:00 UTC or can be dispatched from `main`.
+Dispatch **Nightly SAP build and Snyk scan** manually from `main` for the first run.
 It checks out the current head of `main`, `release/8.10`, `release/8.9` and `release/8.8`
 independently and records each commit in its GitHub Actions job summary. It builds an
 amd64 OData image locally from that branch's Dockerfile and `version.camunda`, and
@@ -52,8 +52,9 @@ pushed. Add supported branches to the matrix in `.github/workflows/nightly-build
 with the matching JDK and Maven read access if needed. Emergency-only branches are not scanned.
 
 Set `SAP_NIGHTLY_SNYK_ORG` and `SAP_NIGHTLY_SNYK_VAULT_PATH` to the approved SAP Snyk
-organization and Vault KV path. The existing GitHub OIDC role must be authorized to read
-the `SNYK_TOKEN` field at that path; 8.8 also needs the existing NES mirror access.
+organization and Vault KV path. The GitHub OIDC role for this workflow on `main` must be
+authorized to read the `SNYK_TOKEN` field at that path. Confirm that the workflow also
+has approved read access to the NES Maven mirror for 8.8.
 
 Look for the job summary with the commit, local OData image ID, RFC WAR SHA-256 and
 counts of unique high/critical security issues, excluding license issues. Findings
@@ -61,9 +62,14 @@ do not fail a successful scan; an incomplete scan or scanner error does. No conn
 artifacts are published. The public repository does not retain full reports: an approved
 private report location and ticket export are still required.
 
-Keep the `Release all artifacts` rolling publication on until all four branches have
-completed both scans, the private report and ticket export are available, and InfoSec
-and other users confirm that they no longer need the rolling tags. Then set
+After a successful manual run on all four branches, set `SAP_ENABLE_NIGHTLY_SCANS=true`
+to enable scans at 07:00 UTC. If unset, the schedule skips scanning and manual runs
+remain available.
+
+Keep the `Release all artifacts` rolling publication on until scheduled scans are
+working, the private report and ticket export are available, and InfoSec has migrated
+or retired the existing Snyk import of the OData `:SNAPSHOT` image. Confirm that no
+other consumers still need the rolling tags. Then set
 `SAP_DISABLE_ROLLING_SNAPSHOTS=true` to skip scheduled and manual rolling publication
 from `main`. Unset it to roll back. The flag does not delete existing tags or affect
 numbered releases.
