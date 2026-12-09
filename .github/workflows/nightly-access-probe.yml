@@ -1,0 +1,113 @@
+name: SAP nightly access probe
+
+on:
+  push:
+    branches: ['ci/3441-nightly-access-probe']
+    paths: ['.github/workflows/nightly-access-probe.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  snyk-configuration:
+    if: github.repository == 'camunda/sap-connectors'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check configuration presence without exposing values
+        env:
+          HAS_SNYK_ORG: ${{ vars.SAP_NIGHTLY_SNYK_ORG != '' }}
+          HAS_SNYK_VAULT_PATH: ${{ vars.SAP_NIGHTLY_SNYK_VAULT_PATH != '' }}
+          HAS_SNYK_ACTIONS_SECRET: ${{ secrets.SNYK_TOKEN != '' }}
+          HAS_VAULT_SETTINGS: ${{ secrets.VAULT_ADDR != '' && secrets.VAULT_JWT_PATH != '' && secrets.VAULT_JWT_ROLE != '' && secrets.VAULT_JWT_AUDIENCE != '' }}
+        run: |
+          {
+            printf 'Snyk org configured: %s\n\n' "$HAS_SNYK_ORG"
+            printf 'Snyk Vault path configured: %s\n\n' "$HAS_SNYK_VAULT_PATH"
+            printf 'Actions secret named SNYK_TOKEN available: %s\n\n' "$HAS_SNYK_ACTIONS_SECRET"
+            printf 'Vault OIDC settings present: %s\n\n' "$HAS_VAULT_SETTINGS"
+            echo 'This probe does not use an unapproved Snyk credential or query an unspecified Vault path.'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify pinned Snyk CLI can run
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/snyk/cli/releases/download/v1.1309.1/snyk-linux \
+            --output "$RUNNER_TEMP/snyk"
+          echo "728976a87371c5c631bd51a2d6f7d8dfcdcb59033cb020894c2ea85acb498d15  $RUNNER_TEMP/snyk" | sha256sum --check
+          chmod 0700 "$RUNNER_TEMP/snyk"
+          "$RUNNER_TEMP/snyk" --version
+
+  build:
+    if: github.repository == 'camunda/sap-connectors'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - branch: main
+            java: '25'
+          - branch: release/8.10
+            java: '25'
+          - branch: release/8.9
+            java: '25'
+          - branch: release/8.8
+            java: '21'
+    name: Probe ${{ matrix.branch }}
+    steps:
+      - name: Check out the draft nightly build helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: 80e58ccb83be2dd1603c30f2d844a5ef8c88c661
+          persist-credentials: false
+          path: tooling
+
+      - name: Check out branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/${{ matrix.branch }}
+          persist-credentials: false
+          path: source
+
+      - name: Record source
+        working-directory: source
+        env:
+          SOURCE_BRANCH: ${{ matrix.branch }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          printf "%s at %s\n" "$SOURCE_BRANCH" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Verify feature-ref Vault login and NES Maven setup
+        if: matrix.branch == 'release/8.8'
+        uses: ./source/.github/actions/setup-nes-maven
+        with:
+          vault-url: ${{ secrets.VAULT_ADDR }}
+          vault-role: ${{ secrets.VAULT_JWT_ROLE }}
+          vault-path: ${{ secrets.VAULT_JWT_PATH }}
+          vault-audience: ${{ secrets.VAULT_JWT_AUDIENCE }}
+
+      - name: Package RFC and build a runner-local OData image
+        working-directory: source
+        env:
+          SOURCE_BRANCH: ${{ matrix.branch }}
+        run: |
+          log=$(mktemp "$RUNNER_TEMP/sap-build.XXXXXX")
+          trap 'rm -f "$log"' EXIT
+          if bash ../tooling/scripts/build-nightly-candidates.sh "$SOURCE_BRANCH" >"$log" 2>&1; then
+            echo 'Packaged RFC WAR and built local OData image.'
+          elif grep -Eiq 'status code: (401|403)|401 Unauthorized|403 Forbidden' "$log"; then
+            echo '::error::A build dependency request returned 401 or 403.'
+            exit 1
+          else
+            echo '::error::Local candidate build failed without a recognized authentication error.'
+            exit 1
+          fi
