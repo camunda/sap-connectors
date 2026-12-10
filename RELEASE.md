@@ -103,6 +103,16 @@ After the workflow succeeds:
 - [ ] `europe-west1-docker.pkg.dev/team-infosec/camunda/sap-rfc-connector:X.Y.Z` is visible in the internal Artifact Registry.
 - [ ] Download and sanity-check the element templates JSON from each release.
 
+## Retiring development snapshots
+
+The legacy `Deploy snapshots` workflow is removed. Keep the separate rolling
+`SNAPSHOT` releases on `main` until private nightly scans for all maintained
+branches work and InfoSec confirms the existing imports and consumers can be
+retired. Then set `SAP_DISABLE_ROLLING_SNAPSHOTS=true` to skip both scheduled
+and manual rolling releases. Unset the variable to resume rolling releases if
+needed. Existing tags are not deleted, and numbered releases on `release/*`
+are not gated.
+
 ## Releasing multiple minor lines
 
 When you need to release across several supported branches (e.g. backporting a fix to 8.8, 8.9, and 8.10), run the workflow once per branch.
