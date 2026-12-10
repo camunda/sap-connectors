@@ -3,6 +3,7 @@
   "extends": [
     "config:recommended",
     "group:allNonMajor",
+    "helpers:pinGitHubActionDigestsToSemver",
     "schedule:earlyMondays",
     "schedule:automergeNonOfficeHours"
   ],
