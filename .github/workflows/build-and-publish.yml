@@ -1,20 +1,16 @@
 name: Release all artifacts
 on:
-  schedule:
-    # Legacy nightly publisher; the main job is skipped after scan cutover.
-    - cron: '0 6 * * *'
   workflow_dispatch:
     inputs:
       patch-version:
         description: |
           The release patch version. Minor is specified by the branch.
           E.g. specify "5" to release version "8.6.5" if on branch "release/8.6".
-          Ignored on "main", which publishes "SNAPSHOT" only before scan cutover.
+          Ignored on "main", which always publishes "SNAPSHOT".
         required: false
 
 jobs:
   validate-branch:
-    if: github.ref != 'refs/heads/main' || vars.SAP_DISABLE_ROLLING_SNAPSHOTS != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Validate branch name is main or has release/ prefix

@@ -34,49 +34,9 @@ A single release run publishes **both** connectors at the same version:
 | RFC | `.war` file + element templates JSON + `mtad.yaml.example` | GitHub Release (`rfc-X.Y.Z`) |
 | RFC | `scratch` image containing only the released WAR (for CVE scanning, not a supported runtime) | Internal GAR `europe-west1-docker.pkg.dev/team-infosec/camunda/sap-rfc-connector:X.Y.Z` |
 
-### Development snapshots
-
-`main` no longer deploys Maven snapshots to Artifactory. The rolling `rfc-SNAPSHOT` and
-`odata-SNAPSHOT` GitHub prereleases, Docker Hub OData `:SNAPSHOT` and internal GAR RFC
-`:SNAPSHOT` are separate from numbered maintenance releases.
-
-### Nightly security scans
-
-Dispatch **Nightly SAP build and Snyk scan** manually from `main` for the first run.
-It checks out the current head of `main`, `release/8.10`, `release/8.9` and `release/8.8`
-independently and records each commit in its GitHub Actions job summary. It builds an
-amd64 OData image locally from that branch's Dockerfile and `version.camunda`, and
-scans the dependency JARs under `WEB-INF/lib` and `WEB-INF/lib-provided` in the packaged
-RFC WAR. Maintenance candidates use numeric versions for packaging only; POMs are not
-pushed. Add supported branches to the matrix in `.github/workflows/nightly-build-and-scan.yml`,
-with the matching JDK and Maven read access if needed. Emergency-only branches are not scanned.
-
-Set `SAP_NIGHTLY_SNYK_ORG` and `SAP_NIGHTLY_SNYK_VAULT_PATH` to the approved SAP Snyk
-organization and Vault KV path. The GitHub OIDC role for this workflow on `main` must be
-authorized to read the `SNYK_TOKEN` field at that path. Confirm that the workflow also
-has approved read access to the NES Maven mirror for 8.8.
-
-Look for the job summary with the commit, local OData image ID, RFC WAR SHA-256 and
-counts of unique high/critical security issues, excluding license issues. Findings
-do not fail a successful scan; an incomplete scan or scanner error does. No connector
-artifacts are published. The public repository does not retain full reports: an approved
-private report location and ticket export are still required.
-
-After a successful manual run on all four branches, set `SAP_ENABLE_NIGHTLY_SCANS=true`
-to enable scans at 07:00 UTC. If unset, the schedule skips scanning and manual runs
-remain available.
-
-Keep the `Release all artifacts` rolling publication on until scheduled scans are
-working, the private report and ticket export are available, and InfoSec has migrated
-or retired the existing Snyk import of the OData `:SNAPSHOT` image. Confirm that no
-other consumers still need the rolling tags. Then set
-`SAP_DISABLE_ROLLING_SNAPSHOTS=true` to skip scheduled and manual rolling publication
-from `main`. Unset it to roll back. The flag does not delete existing tags or affect
-numbered releases.
-
 ## Prerequisites
 
-1. **You are on the right release branch.** For a numbered release, use `release/X.Y` (e.g. `release/8.9`), never `main`.
+1. **You are on the right release branch.** Numbered releases must come from `release/X.Y` (e.g. `release/8.9`).
 2. **The patch version has been bumped in a PR.** Before triggering a release, open a PR against the target release branch that increments the `<version>` in the root `pom.xml` (patch only — never touch major or minor). Merge it before proceeding.
 3. **CI is green.** Confirm that the latest commit on the release branch passes the `build-and-test` workflow.
 
@@ -143,6 +103,15 @@ After the workflow succeeds:
 - [ ] `europe-west1-docker.pkg.dev/team-infosec/camunda/sap-rfc-connector:X.Y.Z` is visible in the internal Artifact Registry.
 - [ ] Download and sanity-check the element templates JSON from each release.
 
+## Publishing development snapshots
+
+Snapshot publishing from `main` is manual only. Maven `-SNAPSHOT` versions,
+local builds, existing tags, and numbered releases on `release/*` are unchanged.
+
+To publish, select `main` and click **Run workflow** on `Deploy snapshots` or
+`Release all artifacts`, depending on which artifacts you need. No repository
+variable is required.
+
 ## Releasing multiple minor lines
 
 When you need to release across several supported branches (e.g. backporting a fix to 8.8, 8.9, and 8.10), run the workflow once per branch.
@@ -159,8 +128,10 @@ When a new Camunda minor version ships (e.g. Camunda 8.10):
 
 ## Troubleshooting
 
-**Workflow fails with "can only be run on branches with 'release/' prefix"**  
-You triggered the workflow on `main` or a feature branch. Re-run it and select a `release/X.Y` branch.
+**Branch validation failed**
+
+For a numbered release, re-run the workflow on `release/X.Y`. A manual run
+of `Release all artifacts` on `main` publishes `SNAPSHOT` instead.
 
 **Version mismatch**  
 The patch-version input is just the number (e.g. `4`), not the full string `8.9.4`. Double-check the input field.
