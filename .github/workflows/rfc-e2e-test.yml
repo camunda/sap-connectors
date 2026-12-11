@@ -1,11 +1,7 @@
 name: rfc-e2e-test
 
 on:
-    pull_request:
-        types: [opened, synchronize, reopened, ready_for_review]
-        branches: [ "release/*", "main" ]
-    push:
-        branches: [ "release/*", "main" ]
+  workflow_dispatch:
 
 jobs:
   determine-connector-version:
@@ -36,7 +32,6 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
 
   deploy-to-btp:
-    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
     needs: determine-connector-version
     permissions:
       contents: read
