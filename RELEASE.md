@@ -36,7 +36,7 @@ A single release run publishes **both** connectors at the same version:
 
 ## Prerequisites
 
-1. **You are on the right release branch.** The workflow refuses to run on `main` or feature branches — it must be `release/X.Y` (e.g. `release/8.9`).
+1. **You are on the right release branch.** Numbered releases must come from `release/X.Y` (e.g. `release/8.9`).
 2. **The patch version has been bumped in a PR.** Before triggering a release, open a PR against the target release branch that increments the `<version>` in the root `pom.xml` (patch only — never touch major or minor). Merge it before proceeding.
 3. **CI is green.** Confirm that the latest commit on the release branch passes the `build-and-test` workflow.
 
@@ -103,15 +103,15 @@ After the workflow succeeds:
 - [ ] `europe-west1-docker.pkg.dev/team-infosec/camunda/sap-rfc-connector:X.Y.Z` is visible in the internal Artifact Registry.
 - [ ] Download and sanity-check the element templates JSON from each release.
 
-## Retiring development snapshots
+## Publishing development snapshots
 
-The legacy `Deploy snapshots` workflow is removed. Keep the separate rolling
-`SNAPSHOT` releases on `main` until private nightly scans for all maintained
-branches work and InfoSec confirms the existing imports and consumers can be
-retired. Then set `SAP_DISABLE_ROLLING_SNAPSHOTS=true` to skip both scheduled
-and manual rolling releases. Unset the variable to resume rolling releases if
-needed. Existing tags are not deleted, and numbered releases on `release/*`
-are not gated.
+Snapshot publishing from `main` is off by default. Maven `-SNAPSHOT` versions,
+local builds, existing tags, and numbered releases on `release/*` are unchanged.
+
+If publishing is needed again, set the repository variable
+`SAP_ENABLE_SNAPSHOT_PUBLISHING` to `true` and manually run `Deploy snapshots`
+or `Release all artifacts` on `main`, depending on which artifacts are needed.
+Unset the variable afterward. Neither workflow publishes automatically from `main`.
 
 ## Releasing multiple minor lines
 
@@ -129,8 +129,10 @@ When a new Camunda minor version ships (e.g. Camunda 8.10):
 
 ## Troubleshooting
 
-**Workflow fails with "can only be run on branches with 'release/' prefix"**  
-You triggered the workflow on `main` or a feature branch. Re-run it and select a `release/X.Y` branch.
+**Release skipped or branch validation failed**
+
+For a numbered release, re-run the workflow on `release/X.Y`. On `main`, the
+workflow only publishes snapshots when explicitly opted in.
 
 **Version mismatch**  
 The patch-version input is just the number (e.g. `4`), not the full string `8.9.4`. Double-check the input field.
