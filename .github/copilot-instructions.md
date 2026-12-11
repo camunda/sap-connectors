@@ -157,7 +157,7 @@ Key dependencies include:
 
 ### General Workflows
 - `build-and-test.yml` - Build and test on PRs
-- `publish-snapshots.yml` - Publish snapshot versions
+- `publish-snapshots.yml` - Manually publish snapshots from `main`
 - `pre-commit.yml` - Pre-commit hooks validation
 - `backport-pr.yml` - Automated backporting
 

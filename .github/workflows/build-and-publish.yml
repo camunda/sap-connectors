@@ -1,8 +1,5 @@
 name: Release all artifacts
 on:
-  schedule:
-    # nightly SNAPSHOT build of the default branch (main)
-    - cron: '0 6 * * *'
   workflow_dispatch:
     inputs:
       patch-version:

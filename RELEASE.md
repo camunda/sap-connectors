@@ -36,7 +36,7 @@ A single release run publishes **both** connectors at the same version:
 
 ## Prerequisites
 
-1. **You are on the right release branch.** The workflow refuses to run on `main` or feature branches — it must be `release/X.Y` (e.g. `release/8.9`).
+1. **You are on the right release branch.** Numbered releases must come from `release/X.Y` (e.g. `release/8.9`).
 2. **The patch version has been bumped in a PR.** Before triggering a release, open a PR against the target release branch that increments the `<version>` in the root `pom.xml` (patch only — never touch major or minor). Merge it before proceeding.
 3. **CI is green.** Confirm that the latest commit on the release branch passes the `build-and-test` workflow.
 
@@ -103,6 +103,15 @@ After the workflow succeeds:
 - [ ] `europe-west1-docker.pkg.dev/team-infosec/camunda/sap-rfc-connector:X.Y.Z` is visible in the internal Artifact Registry.
 - [ ] Download and sanity-check the element templates JSON from each release.
 
+## Publishing development snapshots
+
+Snapshot publishing from `main` is manual only. Maven `-SNAPSHOT` versions,
+local builds, existing tags, and numbered releases on `release/*` are unchanged.
+
+To publish, select `main` and click **Run workflow** on `Deploy snapshots` or
+`Release all artifacts`, depending on which artifacts you need. No repository
+variable is required.
+
 ## Releasing multiple minor lines
 
 When you need to release across several supported branches (e.g. backporting a fix to 8.8, 8.9, and 8.10), run the workflow once per branch.
@@ -119,8 +128,10 @@ When a new Camunda minor version ships (e.g. Camunda 8.10):
 
 ## Troubleshooting
 
-**Workflow fails with "can only be run on branches with 'release/' prefix"**  
-You triggered the workflow on `main` or a feature branch. Re-run it and select a `release/X.Y` branch.
+**Branch validation failed**
+
+For a numbered release, re-run the workflow on `release/X.Y`. A manual run
+of `Release all artifacts` on `main` publishes `SNAPSHOT` instead.
 
 **Version mismatch**  
 The patch-version input is just the number (e.g. `4`), not the full string `8.9.4`. Double-check the input field.
