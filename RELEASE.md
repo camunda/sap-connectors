@@ -105,13 +105,12 @@ After the workflow succeeds:
 
 ## Publishing development snapshots
 
-Snapshot publishing from `main` is off by default. Maven `-SNAPSHOT` versions,
+Snapshot publishing from `main` is manual only. Maven `-SNAPSHOT` versions,
 local builds, existing tags, and numbered releases on `release/*` are unchanged.
 
-If publishing is needed again, set the repository variable
-`SAP_ENABLE_SNAPSHOT_PUBLISHING` to `true` and manually run `Deploy snapshots`
-or `Release all artifacts` on `main`, depending on which artifacts are needed.
-Unset the variable afterward. Neither workflow publishes automatically from `main`.
+To publish, select `main` and click **Run workflow** on `Deploy snapshots` or
+`Release all artifacts`, depending on which artifacts you need. No repository
+variable is required.
 
 ## Releasing multiple minor lines
 
@@ -129,10 +128,10 @@ When a new Camunda minor version ships (e.g. Camunda 8.10):
 
 ## Troubleshooting
 
-**Release skipped or branch validation failed**
+**Branch validation failed**
 
-For a numbered release, re-run the workflow on `release/X.Y`. On `main`, the
-workflow only publishes snapshots when explicitly opted in.
+For a numbered release, re-run the workflow on `release/X.Y`. A manual run
+of `Release all artifacts` on `main` publishes `SNAPSHOT` instead.
 
 **Version mismatch**  
 The patch-version input is just the number (e.g. `4`), not the full string `8.9.4`. Double-check the input field.

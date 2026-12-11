@@ -11,7 +11,7 @@ defaults:
 jobs:
   deploy-snapshots:
     name: Deploy snapshot artifacts
-    if: github.ref == 'refs/heads/main' && vars.SAP_ENABLE_SNAPSHOT_PUBLISHING == 'true'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
