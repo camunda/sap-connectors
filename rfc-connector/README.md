@@ -27,7 +27,11 @@ So the Connector needs to be deployed as a `.war` Java application on Cloud Foun
     - don't change major or minor, as they indicate the Camunda 8 release association
       &rarr; `sap-rfc-connector-8.5.2` is the version for Camunda 8.5, and the connector version 2
 
-### RFC E2E credentials
+### RFC E2E
+
+Live RFC E2E is manual only. After confirming the SAP Cloud Connector tunnel to
+SAP ERP is available, select the release branch in **Actions → rfc-e2e-test**
+and click **Run workflow**. RFC unit tests still run in regular CI.
 
 The RFC E2E workflow creates separate, temporary Camunda clients in its deploy and
 test jobs. It passes only cluster metadata between jobs and uses secure Cloud Foundry
