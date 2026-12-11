@@ -22,6 +22,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lint OData Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: odata-connector/Dockerfile
       - name: Build CAP bookshop test image
         run: |
           docker build -t camunda/sap-odata-connector/cap-bookshop odata-connector/cap-bookshop
