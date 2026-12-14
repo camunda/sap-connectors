@@ -14,6 +14,7 @@ import io.camunda.connector.api.outbound.OutboundConnectorContext;
 import io.camunda.connector.api.outbound.OutboundConnectorFunction;
 import io.camunda.connector.generator.java.annotation.ElementTemplate;
 import io.camunda.connector.sap.rfc.model.*;
+import io.camunda.connector.sap.rfc.model.validator.CustomValidationProvider;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.time.LocalDateTime;
@@ -48,13 +49,12 @@ import org.slf4j.LoggerFactory;
 public class RFCConnector implements OutboundConnectorFunction {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(RFCConnector.class);
+  private static final CustomValidationProvider RFC_VALIDATOR = new CustomValidationProvider();
 
   @Override
   public Object execute(OutboundConnectorContext context) {
-    // note: a custom validator is registered via SPI (see META-INF/services)
-    // in place of the default validator usage in .bindVariables
-    // b/c @Pattern regex annotation doesn't account for anything but Strings
     RFCConnectorRequest request = context.bindVariables(RFCConnectorRequest.class);
+    RFC_VALIDATOR.validate(request);
     return executeRequest(request);
   }
 
