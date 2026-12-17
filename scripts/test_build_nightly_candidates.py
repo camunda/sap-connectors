@@ -59,11 +59,12 @@ esac
             log = (root / "commands").read_text() if (root / "commands").exists() else ""
             return result, log, (root / "output/rfc.war").is_file(), (root / "output/odata.Dockerfile").is_file()
 
-    def test_main_keeps_snapshot_version_and_never_pushes(self):
+    def test_main_refreshes_snapshot_base_and_never_pushes(self):
         result, log, war, dockerfile = self.run_build("main", "8.11.1-SNAPSHOT", "8.11.0-SNAPSHOT")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(war and dockerfile)
-        self.assertIn("docker buildx build --load --platform linux/amd64 --build-arg CAMUNDA_CONNECTORS_VERSION=8.11-SNAPSHOT", log)
+        self.assertIn("docker buildx build --pull --load --platform linux/amd64 "
+                      "--build-arg CAMUNDA_CONNECTORS_VERSION=8.11-SNAPSHOT", log)
         self.assertNotIn("versions:set", log)
         self.assertNotIn("--push", log)
 

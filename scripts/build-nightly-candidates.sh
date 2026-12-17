@@ -67,7 +67,7 @@ if [[ ! -s "$war" ]]; then
   echo 'RFC build did not produce the expected WAR.' >&2
   exit 1
 fi
-docker buildx build --load --platform linux/amd64 \
+docker buildx build --pull --load --platform linux/amd64 \
   --build-arg "CAMUNDA_CONNECTORS_VERSION=$base" \
   --tag sap-odata-nightly:local odata-connector
 
