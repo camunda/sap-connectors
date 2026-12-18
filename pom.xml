@@ -136,7 +136,6 @@
       </build>
     </profile>
 
-
     <!-- strict format validation (inherited by all modules) -->
     <profile>
       <id>checkFormat</id>
