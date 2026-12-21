@@ -21,10 +21,18 @@
 
   <dependencyManagement>
     <dependencies>
+      <!-- Jackson 2.22.x has no fix for the 2026-12 CVEs; 2.23.1 is the patched line. -->
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>2.23.1</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <dependency>
         <groupId>io.netty</groupId>
         <artifactId>netty-bom</artifactId>
-        <version>4.1.138.Final</version>
+        <version>4.1.142.Final</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
@@ -32,6 +40,11 @@
         <groupId>commons-codec</groupId>
         <artifactId>commons-codec</artifactId>
         <version>1.18.0</version>
+      </dependency>
+      <dependency>
+        <groupId>com.google.guava</groupId>
+        <artifactId>guava</artifactId>
+        <version>33.8.0-jre</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
