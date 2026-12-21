@@ -21,7 +21,9 @@
 
   <dependencyManagement>
     <dependencies>
-      <!-- Jackson 2.22.x has no fix for the 2026-12 CVEs; 2.23.1 is the patched line. -->
+      <!-- Removes vulnerable Jackson 2.22.x from the shaded jar (/opt/custom). At runtime the
+           base image's Jackson (/opt/app, loaded first) takes precedence; that needs a patched
+           camunda/connectors base. -->
       <dependency>
         <groupId>com.fasterxml.jackson</groupId>
         <artifactId>jackson-bom</artifactId>
